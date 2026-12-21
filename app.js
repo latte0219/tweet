@@ -126,21 +126,24 @@
 
   // ───────────────────────────────── 계정 표시
   const ACC = ['official', 'secret', 'mine'];
-  const ACC_LABEL = { official: '공계', secret: '비계', mine: '내 계정' };
-  function who(acc) {
+  const ACC_LABEL = { official: '공계', secret: '비계', mine: '내 계정', fan: '다른 사람' };
+  function who(acc, item) {
+    if (acc === 'fan') return { display: item?.name || '익명', handle: item?.handle || '@user', bio: '', avatar: '' };
     const a = state.cfg.acc[acc] || {}, cn = state.cfg.char.name || '그 사람', mn = state.cfg.me.name || '나';
     const fallback = { official: [cn, '@' + 'official'], secret: [cn, '@' + 'secret'], mine: [mn, '@' + 'me'] }[acc];
     return { display: a.display || fallback[0], handle: a.handle || fallback[1], bio: a.bio || '', avatar: a.avatar || '' };
   }
-  function face(acc, size = '') {
-    const p = who(acc);
+  const FAN_TINT = ['#7aa6c2', '#c29b7a', '#8fbf8a', '#b48ac9', '#d38f8f', '#8fb8b8', '#c9b46a'];
+  function face(acc, size = '', item) {
+    const p = who(acc, item);
+    if (acc === 'fan') { const n = [...(p.handle || 'x')].reduce((a, c) => a + c.charCodeAt(0), 0); return `<span class="face ${size}" style="background-color:${FAN_TINT[n % FAN_TINT.length]}">${h(p.display.slice(0, 1))}</span>`; }
     return p.avatar ? `<span class="face ${size}" style="background-image:url(${p.avatar})"></span>`
       : `<span class="face ${size} f-${acc}">${h(p.display.slice(0, 1))}</span>`;
   }
   const LOCK = '<svg class="lk" viewBox="0 0 24 24"><path fill="currentColor" d="M7 10V7.5a5 5 0 0 1 10 0V10h.5A2.5 2.5 0 0 1 20 12.5v7A2.5 2.5 0 0 1 17.5 22h-11A2.5 2.5 0 0 1 4 19.5v-7A2.5 2.5 0 0 1 6.5 10Zm2 0h6V7.5a3 3 0 0 0-6 0Z"/></svg>';
   const ICO_C = '<svg viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" d="M4.5 11a7.5 7.5 0 0 1 7.5-7.5h.5a7 7 0 0 1 7 7c0 4-3.3 7-7.4 7.4L7 21v-3.6A7.3 7.3 0 0 1 4.5 11Z"/></svg>';
   const ICO_H = '<svg viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" d="M12 20.3s-7.6-4.6-9-9.4C2 7.4 4.3 4.6 7.3 4.6c2 0 3.6 1.1 4.7 2.8 1.1-1.7 2.7-2.8 4.7-2.8 3 0 5.3 2.8 4.3 6.3-1.4 4.8-9 9.4-9 9.4z"/></svg>';
-  const nameLine = (acc) => `<b>${h(who(acc).display)}</b>${acc === 'secret' ? LOCK : ''}`;
+  const nameLine = (acc, item) => `<b>${h(who(acc, item).display)}</b>${acc === 'secret' ? LOCK : ''}`;
 
   // ───────────────────────────────── Gemini
   const API = 'https://generativelanguage.googleapis.com/v1beta';
@@ -216,7 +219,7 @@
   }
   function feedDigest(n = 10) {
     return state.feed.slice(-n).map((p) => `${who(p.by).display}[${ACC_LABEL[p.by]}] ${since(p.ts)} 전: ${p.body}` +
-      (p.comments || []).slice(-3).map((c) => `\n   └ ${who(c.by).display}[${ACC_LABEL[c.by]}]: ${c.body}`).join('')).join('\n') || '(아직 없음)';
+      (p.comments || []).slice(-3).map((c) => `\n   └ ${who(c.by, c).display}[${ACC_LABEL[c.by]}]: ${c.body}`).join('')).join('\n') || '(아직 없음)';
   }
 
   // ───────────────────────────────── 탭
@@ -242,8 +245,8 @@
   function card(p, inThread) {
     const likes = (p.likeCount || 0) + (p.iLiked ? 1 : 0);
     return `<article class="tw" data-id="${p.id}">
-      <button class="fbtn" data-acc="${p.by}">${face(p.by)}</button>
-      <div class="twb"><div class="twh">${nameLine(p.by)}<span class="hd">${h(who(p.by).handle)}</span><span class="hd">· ${since(p.ts)}</span><button class="dots" data-dots="${p.id}">···</button></div>
+      ${p.by === 'fan' ? `<span class="fbtn">${face('fan', '', p)}</span>` : `<button class="fbtn" data-acc="${p.by}">${face(p.by)}</button>`}
+      <div class="twb"><div class="twh">${nameLine(p.by, p)}<span class="hd">${h(who(p.by, p).handle)}</span><span class="hd">· ${since(p.ts)}</span><button class="dots" data-dots="${p.id}">···</button></div>
       <div class="twt">${rich(p.body)}</div>
       ${inThread ? '' : `<div class="twa"><button data-open="${p.id}">${ICO_C}<span>${(p.comments || []).length || ''}</span></button>
         <button data-heart="${p.id}" class="${p.iLiked ? 'red' : ''}">${ICO_H}<span>${short(likes)}</span></button></div>
@@ -298,11 +301,17 @@
           `지금 SNS에 새로 올릴 글을 정해 줘. 공개 계정 0~1개, 비밀 계정 1~3개.\n` +
           `- DM에서 느낀 감정과 요즘 일상이 자연스럽게 묻어나게. 이미 올린 글과 겹치지 않게.\n` +
           `- 공개 계정에는 ${me}와의 사적인 대화나 관계를 절대 드러내지 마.\n` +
-          `- 각 글 280자 이내. 공개 계정 글의 likes 는 팬 반응을 생각한 숫자, 비밀 계정은 0~5.` }] }],
-        schema: { type: 'OBJECT', properties: { posts: { type: 'ARRAY', items: { type: 'OBJECT', properties: { account: { type: 'STRING', enum: ['official', 'secret'] }, text: { type: 'STRING' }, likes: { type: 'INTEGER' } }, required: ['account', 'text'] } } }, required: ['posts'] },
+          `- 각 글 280자 이내. 공개 계정 글의 likes 는 팬 반응을 생각한 숫자, 비밀 계정은 0~5.\n` +
+          `- 공개 계정 글에는 그 글을 본 여러 사람(팬, 동료, 지나가던 사람 등)이 단 댓글 replies 를 2~4개 함께 만들어. 사람마다 말투를 다르게, name 은 그럴듯한 SNS 닉네임, handle 은 @로 시작하는 영어 아이디. 비밀 계정 글에는 replies 를 비워 둬.` }] }],
+        schema: { type: 'OBJECT', properties: { posts: { type: 'ARRAY', items: { type: 'OBJECT', properties: { account: { type: 'STRING', enum: ['official', 'secret'] }, text: { type: 'STRING' }, likes: { type: 'INTEGER' }, replies: { type: 'ARRAY', items: { type: 'OBJECT', properties: { name: { type: 'STRING' }, handle: { type: 'STRING' }, text: { type: 'STRING' } }, required: ['name', 'text'] } } }, required: ['account', 'text'] } } }, required: ['posts'] },
       });
       const now = Date.now(), list = (res.posts || []).filter((p) => p.text && (p.account === 'official' || p.account === 'secret'));
-      list.forEach((p, i) => state.feed.push({ id: newId(), by: p.account, body: String(p.text).trim().slice(0, 600), ts: now - (list.length - 1 - i) * 5 * 60000, likeCount: Math.max(0, p.likes | 0), comments: [] }));
+      list.forEach((p, i) => {
+        const ts = now - (list.length - 1 - i) * 5 * 60000;
+        const fans = p.account === 'official' ? (p.replies || []).filter((r) => r && r.text).slice(0, 5) : [];
+        state.feed.push({ id: newId(), by: p.account, body: String(p.text).trim().slice(0, 600), ts, likeCount: Math.max(0, p.likes | 0),
+          comments: fans.map((r, k) => ({ id: newId(), by: 'fan', name: String(r.name || '익명').slice(0, 30), handle: (String(r.handle || '').trim().replace(/^@*/, '@') || '@user').slice(0, 30), body: String(r.text).trim().slice(0, 300), ts: Math.min(Date.now(), ts + (k + 1) * 40000) })) });
+      });
       await persist('feed');
       say(list.length ? '새 글이 올라왔어요' : '이번엔 올릴 글이 없대요');
     } catch (e) { say(e.message, 3500); }
@@ -320,7 +329,7 @@
         <div class="ftext">${rich(p.body)}</div><div class="fwhen">${fullStamp(p.ts)}</div>
         <div class="twa wide"><span>${ICO_C}<span>${(p.comments || []).length || ''}</span></span><button data-heart="${p.id}" class="${p.iLiked ? 'red' : ''}">${ICO_H}<span>${short(likes)}</span></button></div>
         ${p.by === 'mine' && p.charLiked ? `<div class="byline">${ICO_H}${h(who(state.cfg.dmWith).display)}님이 마음에 들어 합니다</div>` : ''}</div>` +
-        (p.comments || []).map((c) => card({ id: c.id, by: c.by, body: c.body, ts: c.ts }, true).replace('<article class="tw"', `<article class="tw" data-parent="${p.id}"`)).join('') +
+        (p.comments || []).map((c) => card({ id: c.id, by: c.by, body: c.body, ts: c.ts, name: c.name, handle: c.handle }, true).replace('<article class="tw"', `<article class="tw" data-parent="${p.id}"`)).join('') +
         (answering && needsAnswer(p) ? `<div class="writing">${h(who(p.by === 'mine' ? state.cfg.dmWith : p.by).display)}님이 답글을 쓰고 있어요…</div>` : '');
       wireCards(body);
       foot.innerHTML = `<form class="cbar" id="cform"><textarea id="cin" rows="1" placeholder="답글 달기"></textarea><button class="btn blue sm" id="csend" disabled>답글</button></form>`;
@@ -340,8 +349,9 @@
   }
   function needsAnswer(p) {
     const cs = p.comments || [];
-    const lastChar = Math.max(0, ...cs.filter((c) => c.by !== 'mine').map((c) => c.ts));
-    return cs.some((c) => c.by === 'mine' && c.ts > lastChar) || (p.by === 'mine' && !cs.some((c) => c.by !== 'mine'));
+    const isChar = (c) => c.by === 'official' || c.by === 'secret';
+    const lastChar = Math.max(0, ...cs.filter(isChar).map((c) => c.ts));
+    return cs.some((c) => c.by === 'mine' && c.ts > lastChar) || (p.by === 'mine' && !cs.some(isChar));
   }
   async function answerComments() {
     if (answering) return;
@@ -352,7 +362,7 @@
         if (!todo.length) break;
         for (const p of todo) {
           const me = state.cfg.me.name || '나';
-          const thread = (p.comments || []).map((c) => `${who(c.by).display}[${ACC_LABEL[c.by]}]: ${c.body}`).join('\n') || '(댓글 없음)';
+          const thread = (p.comments || []).map((c) => `${who(c.by, c).display}[${ACC_LABEL[c.by]}]: ${c.body}`).join('\n') || '(댓글 없음)';
           const mineNote = p.by === 'mine'
             ? `이건 ${me}가 올린 글이야. 공개·비밀 중 어울리는 계정으로 댓글을 달아 (다른 사람 눈을 의식하면 공개, 아니면 비밀). 마음에 드는지(like)도 정해.`
             : `이건 네 ${ACC_LABEL[p.by]} 글이고 ${me}가 댓글을 달았어. 같은 계정으로 답글을 달아.`;
