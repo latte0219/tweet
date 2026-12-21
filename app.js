@@ -1,0 +1,697 @@
+// 타임라인 — 캐릭터의 공개 계정 · 비밀 계정 · DM
+// 모든 데이터는 이 기기의 IndexedDB 에만 저장. AI 는 브라우저에서 Gemini API 를 바로 호출.
+(() => {
+  'use strict';
+
+  // ───────────────────────────────── 저장소 (IndexedDB)
+  const DB_NAME = 'timeline-app', DB_STORE = 'kv';
+  let dbp = null;
+  function db() {
+    if (!dbp) dbp = new Promise((ok, no) => {
+      const r = indexedDB.open(DB_NAME, 1);
+      r.onupgradeneeded = () => r.result.createObjectStore(DB_STORE);
+      r.onsuccess = () => ok(r.result);
+      r.onerror = () => no(r.error);
+    });
+    return dbp;
+  }
+  async function kvGet(k) {
+    const d = await db();
+    return new Promise((ok, no) => { const q = d.transaction(DB_STORE).objectStore(DB_STORE).get(k); q.onsuccess = () => ok(q.result); q.onerror = () => no(q.error); });
+  }
+  async function kvSet(k, v) {
+    const d = await db();
+    return new Promise((ok, no) => { const t = d.transaction(DB_STORE, 'readwrite'); t.objectStore(DB_STORE).put(v, k); t.oncomplete = () => ok(); t.onerror = () => no(t.error); });
+  }
+
+  const BLANK = () => ({
+    setup: false,
+    char: { name: '', persona: '', aboutMe: '', voice: '', avoid: '', extra: '' },
+    me: { name: '' },
+    acc: {
+      official: { display: '', handle: '', bio: '', avatar: '' },
+      secret: { display: '', handle: '', bio: '', avatar: '' },
+      mine: { display: '', handle: '', bio: '', avatar: '' },
+    },
+    dmWith: 'secret',
+    tone: { official: '', secret: '' },
+    ai: { keys: [''], model: '', backup: '', creativity: 1, maxMsgs: 3 },
+  });
+  const state = { cfg: BLANK(), dms: [], feed: [], notes: { text: '', count: 0 } };
+  async function loadState() {
+    const [cfg, dms, feed, notes] = await Promise.all(['cfg', 'dms', 'feed', 'notes'].map(kvGet));
+    state.cfg = deepMerge(BLANK(), cfg || {});
+    state.dms = dms || [];
+    state.feed = feed || [];
+    state.notes = notes || { text: '', count: 0 };
+  }
+  const persist = (part) => kvSet(part, state[part]);
+  function deepMerge(base, add) {
+    for (const k of Object.keys(add || {})) {
+      if (add[k] && typeof add[k] === 'object' && !Array.isArray(add[k]) && base[k] && typeof base[k] === 'object' && !Array.isArray(base[k])) deepMerge(base[k], add[k]);
+      else base[k] = add[k];
+    }
+    return base;
+  }
+
+  // ───────────────────────────────── 작은 도구
+  const q = (s, r = document) => r.querySelector(s);
+  const qa = (s, r = document) => [...r.querySelectorAll(s)];
+  const h = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const rich = (s) => h(s)
+    .replace(/(https?:\/\/[^\s<]+[^\s<.,!?)\]'"])/g, '<a href="$1" target="_blank" rel="noopener">$1</a>')
+    .replace(/(^|[\s(])([#@][^\s#@.,!?()]+)/g, '$1<span class="tagtxt">$2</span>');
+  const newId = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
+  const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+  const touchy = () => matchMedia('(pointer: coarse)').matches;
+  function since(ts) {
+    const s = (Date.now() - ts) / 1000;
+    if (s < 60) return '방금';
+    if (s < 3600) return `${Math.floor(s / 60)}분`;
+    if (s < 86400) return `${Math.floor(s / 3600)}시간`;
+    const d = new Date(ts), n = new Date();
+    return `${d.getFullYear() !== n.getFullYear() ? d.getFullYear() + '년 ' : ''}${d.getMonth() + 1}월 ${d.getDate()}일`;
+  }
+  const clock = (ts) => { const d = new Date(ts), hr = d.getHours(); return `${hr < 12 ? '오전' : '오후'} ${hr % 12 || 12}:${String(d.getMinutes()).padStart(2, '0')}`; };
+  const dayName = (ts) => { const d = new Date(ts); return `${d.getFullYear()}년 ${d.getMonth() + 1}월 ${d.getDate()}일 ${'일월화수목금토'[d.getDay()]}요일`; };
+  const fullStamp = (ts) => `${clock(ts)} · ${dayName(ts).replace(/ .요일$/, '')}`;
+  const short = (n) => (n >= 1e4 ? (n / 1e4).toFixed(n >= 1e5 ? 0 : 1).replace(/\.0$/, '') + '만' : n >= 1e3 ? (n / 1e3).toFixed(1).replace(/\.0$/, '') + '천' : String(n || ''));
+  function grow(t) { t.style.height = 'auto'; t.style.height = Math.min(t.scrollHeight + 2, 260) + 'px'; }
+
+  let toastT;
+  function say(msg, ms = 2400) { const t = q('#toast'); t.textContent = msg; t.hidden = false; clearTimeout(toastT); toastT = setTimeout(() => (t.hidden = true), ms); }
+  function dialog(inner, bind) {
+    const m = q('#modal'), b = q('#modalBox');
+    b.innerHTML = inner; m.hidden = false;
+    return new Promise((done) => {
+      const close = (v) => { m.hidden = true; b.innerHTML = ''; done(v); };
+      m.onclick = (e) => { if (e.target === m) close(null); };
+      bind(b, close);
+    });
+  }
+  const confirmBox = (text, yes = '확인', red = false) => dialog(
+    `<p>${h(text)}</p><div class="row2"><button class="btn soft" data-r="0">취소</button><button class="btn ${red ? 'red' : 'blue'}" data-r="1">${h(yes)}</button></div>`,
+    (b, close) => { b.onclick = (e) => { const r = e.target.dataset.r; if (r) close(r === '1'); }; });
+  const textBox = (title, value = '') => dialog(
+    `<p><b>${h(title)}</b></p><textarea class="inp tall" id="tb"></textarea><div class="row2"><button class="btn soft" data-r="0">취소</button><button class="btn blue" data-r="1">저장</button></div>`,
+    (b, close) => { const t = q('#tb', b); t.value = value; b.onclick = (e) => { const r = e.target.dataset.r; if (r) close(r === '1' ? t.value : null); }; });
+  const choose = (items) => dialog(
+    `<div class="choices">${items.map((it, i) => `<button data-i="${i}" class="${it.red ? 'redtxt' : ''}">${h(it.label)}</button>`).join('')}</div>`,
+    (b, close) => { b.onclick = (e) => { const i = e.target.dataset.i; if (i != null) { close(null); items[+i].run(); } }; });
+  function copyText(t) { (navigator.clipboard?.writeText(t) || Promise.reject()).then(() => say('복사했어요'), () => say('복사하지 못했어요')); }
+  function holdable(el, fn) {
+    let t = null, x = 0, y = 0, fired = false;
+    el.addEventListener('touchstart', (e) => { fired = false; x = e.touches[0].clientX; y = e.touches[0].clientY; t = setTimeout(() => { t = null; fired = true; fn(); }, 480); }, { passive: true });
+    el.addEventListener('touchmove', (e) => { if (t && (Math.abs(e.touches[0].clientX - x) > 9 || Math.abs(e.touches[0].clientY - y) > 9)) { clearTimeout(t); t = null; } }, { passive: true });
+    el.addEventListener('touchend', () => { if (t) { clearTimeout(t); t = null; } });
+    el.addEventListener('click', (e) => { if (fired) { e.stopPropagation(); e.preventDefault(); fired = false; } }, true);
+    el.addEventListener('contextmenu', (e) => { e.preventDefault(); if (!touchy()) fn(); });
+  }
+
+  // 화면 위에 겹치는 패널 (게시물 · 프로필 · 글쓰기)
+  const layers = [];
+  function openLayer(title, paint) { layers.push({ title, paint }); paintLayer(true); }
+  function paintLayer(fresh) {
+    const top = layers[layers.length - 1], pane = q('#layer');
+    if (!top) { pane.hidden = true; return; }
+    q('#layerTitle').textContent = top.title;
+    const body = q('#layerBody'), foot = q('#layerFoot'), y = fresh ? 0 : body.scrollTop;
+    foot.innerHTML = '';
+    top.paint(body, foot);
+    body.scrollTop = y;
+    pane.hidden = false;
+  }
+  function closeLayer() { layers.pop(); paintLayer(true); if (!layers.length) refresh(); }
+  q('#layerBack').onclick = closeLayer;
+
+  // ───────────────────────────────── 계정 표시
+  const ACC = ['official', 'secret', 'mine'];
+  const ACC_LABEL = { official: '공계', secret: '비계', mine: '내 계정' };
+  function who(acc) {
+    const a = state.cfg.acc[acc] || {}, cn = state.cfg.char.name || '캐릭터', mn = state.cfg.me.name || '나';
+    const fallback = { official: [cn, '@' + 'official'], secret: [cn, '@' + 'secret'], mine: [mn, '@' + 'me'] }[acc];
+    return { display: a.display || fallback[0], handle: a.handle || fallback[1], bio: a.bio || '', avatar: a.avatar || '' };
+  }
+  function face(acc, size = '') {
+    const p = who(acc);
+    return p.avatar ? `<span class="face ${size}" style="background-image:url(${p.avatar})"></span>`
+      : `<span class="face ${size} f-${acc}">${h(p.display.slice(0, 1))}</span>`;
+  }
+  const LOCK = '<svg class="lk" viewBox="0 0 24 24"><path fill="currentColor" d="M7 10V7.5a5 5 0 0 1 10 0V10h.5A2.5 2.5 0 0 1 20 12.5v7A2.5 2.5 0 0 1 17.5 22h-11A2.5 2.5 0 0 1 4 19.5v-7A2.5 2.5 0 0 1 6.5 10Zm2 0h6V7.5a3 3 0 0 0-6 0Z"/></svg>';
+  const ICO_C = '<svg viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" d="M4.5 11a7.5 7.5 0 0 1 7.5-7.5h.5a7 7 0 0 1 7 7c0 4-3.3 7-7.4 7.4L7 21v-3.6A7.3 7.3 0 0 1 4.5 11Z"/></svg>';
+  const ICO_H = '<svg viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" d="M12 20.3s-7.6-4.6-9-9.4C2 7.4 4.3 4.6 7.3 4.6c2 0 3.6 1.1 4.7 2.8 1.1-1.7 2.7-2.8 4.7-2.8 3 0 5.3 2.8 4.3 6.3-1.4 4.8-9 9.4-9 9.4z"/></svg>';
+  const nameLine = (acc) => `<b>${h(who(acc).display)}</b>${acc === 'secret' ? LOCK : ''}`;
+
+  // ───────────────────────────────── Gemini
+  const API = 'https://generativelanguage.googleapis.com/v1beta';
+  const keys = () => state.cfg.ai.keys.map((k) => k.trim()).filter(Boolean);
+  const usedUp = new Set();
+  async function listModels(key) {
+    const r = await fetch(`${API}/models?pageSize=200`, { headers: { 'x-goog-api-key': key } });
+    if (!r.ok) throw new Error(r.status === 400 || r.status === 403 ? '키가 맞지 않아요' : `연결 실패 (${r.status})`);
+    const j = await r.json();
+    return (j.models || []).filter((m) => (m.supportedGenerationMethods || []).includes('generateContent'))
+      .map((m) => m.name.replace(/^models\//, '')).filter((n) => /gemini/i.test(n) && !/(image|tts|audio|embedding|live|robotics|computer)/i.test(n));
+  }
+  async function gen({ system, turns, schema, temp }) {
+    const ks = keys();
+    if (!ks.length) throw new Error('설정에서 Gemini 키를 넣어 주세요');
+    const models = [state.cfg.ai.model, state.cfg.ai.backup].filter(Boolean);
+    if (!models.length) throw new Error('설정에서 모델을 골라 주세요');
+    const body = {
+      systemInstruction: { parts: [{ text: system }] },
+      contents: turns,
+      generationConfig: { temperature: temp ?? Number(state.cfg.ai.creativity ?? 1), ...(schema ? { responseMimeType: 'application/json', responseSchema: schema } : {}) },
+      safetySettings: ['HARASSMENT', 'HATE_SPEECH', 'SEXUALLY_EXPLICIT', 'DANGEROUS_CONTENT'].map((c) => ({ category: 'HARM_CATEGORY_' + c, threshold: 'BLOCK_ONLY_HIGH' })),
+    };
+    let last = '';
+    for (const model of models) {
+      for (const key of ks) {
+        if (usedUp.has(key + model)) continue;
+        for (let tryNo = 0; tryNo < 2; tryNo++) {
+          let r;
+          try {
+            r = await fetch(`${API}/models/${encodeURIComponent(model)}:generateContent`, {
+              method: 'POST', headers: { 'Content-Type': 'application/json', 'x-goog-api-key': key }, body: JSON.stringify(body),
+            });
+          } catch (e) { last = '인터넷 연결을 확인해 주세요'; break; }
+          if (r.ok) {
+            const j = await r.json();
+            const text = (j.candidates?.[0]?.content?.parts || []).filter((p) => !p.thought).map((p) => p.text || '').join('').trim();
+            if (!text) { last = '답이 비어 있어요 (내용이 막혔을 수 있어요)'; break; }
+            if (!schema) return text;
+            try { return JSON.parse(text); } catch { last = '답 형식이 이상해요'; break; }
+          }
+          if (r.status === 429) { usedUp.add(key + model); last = '무료 사용량을 다 썼어요'; break; }
+          if (r.status >= 500 && tryNo === 0) { last = '구글 AI가 바빠요'; await wait(1800); continue; }
+          last = r.status >= 500 ? '구글 AI가 바빠요' : r.status === 404 ? '모델 이름을 찾을 수 없어요' : `오류 ${r.status}`;
+          break;
+        }
+      }
+    }
+    throw new Error(last || '답을 받지 못했어요');
+  }
+
+  // ───────────────────────────────── 캐릭터에게 주는 설명
+  function sheetOf() {
+    const c = state.cfg.char, me = state.cfg.me.name || '나', parts = [];
+    parts.push(`# 너는 누구인가\n너는 "${c.name || '캐릭터'}"이다. 아래 설정을 바탕으로 "${me}"와 관계를 이어 간다.`);
+    if (c.persona) parts.push(`# 캐릭터 설정\n${c.persona}`);
+    if (c.aboutMe) parts.push(`# ${me}에 대해 알고 있는 것\n${c.aboutMe}`);
+    if (c.voice) parts.push(`# 말투 참고\n${c.voice}`);
+    if (c.avoid) parts.push(`# 절대 하지 않는 것\n${c.avoid}`);
+    if (c.extra) parts.push(`# 추가 지시\n${c.extra}`);
+    const o = who('official'), s = who('secret'), m = who('mine');
+    parts.push(`# SNS\n- 공개 계정 ${o.display}(${o.handle}): ${state.cfg.tone.official || '누구나 보는 곳. 단정하고 공식적인 말투. 근황·일정·감사 인사. 사생활과 연애는 드러내지 않는다.'}\n` +
+      `- 비밀 계정 ${s.display}(${s.handle}): ${state.cfg.tone.secret || `가까운 사람만 보는 곳. 꾸밈없는 혼잣말, 투정, 속마음, ${me} 생각. 짧고 즉흥적.`}\n` +
+      `- ${me}의 계정 ${m.display}(${m.handle}). 두 계정 모두 서로 팔로우하는 사이.\n- ${me}와는 ${state.cfg.dmWith === 'official' ? '공개' : '비밀'} 계정으로 DM을 주고받는다.`);
+    if (state.notes.text) parts.push(`# 지금까지 ${me}에 대해 기억하는 것\n${state.notes.text}`);
+    const now = new Date();
+    parts.push(`# 지금\n${dayName(now.getTime())} ${clock(now.getTime())}`);
+    return parts.join('\n\n');
+  }
+  function dmTranscript(n = 30) {
+    const me = state.cfg.me.name || '나', cn = state.cfg.char.name || '캐릭터';
+    return state.dms.slice(-n).map((d) => `${d.who === 'user' ? me : cn}: ${d.image ? '(사진) ' : ''}${d.body || ''}`).join('\n') || '(아직 없음)';
+  }
+  function feedDigest(n = 10) {
+    return state.feed.slice(-n).map((p) => `${who(p.by).display}[${ACC_LABEL[p.by]}] ${since(p.ts)} 전: ${p.body}` +
+      (p.comments || []).slice(-3).map((c) => `\n   └ ${who(c.by).display}[${ACC_LABEL[c.by]}]: ${c.body}`).join('')).join('\n') || '(아직 없음)';
+  }
+
+  // ───────────────────────────────── 탭
+  let tab = 'home';
+  function goTab(t) {
+    tab = t;
+    for (const x of ['home', 'dm', 'set']) q('#t-' + x).hidden = x !== t;
+    qa('.navbar button').forEach((b) => b.classList.toggle('on', b.dataset.t === t));
+    if (t === 'dm') q('#dmBadge').hidden = true;
+    refresh(true);
+  }
+  qa('.navbar button').forEach((b) => (b.onclick = () => goTab(b.dataset.t)));
+  function refresh(top) {
+    if (layers.length) return paintLayer(false);
+    if (tab === 'home') drawFeed(top);
+    if (tab === 'dm') drawDM(true);
+    if (tab === 'set') drawSettings();
+  }
+
+  // ───────────────────────────────── 홈 타임라인
+  let view = 'all', making = false;
+  qa('#tabsTop button').forEach((b) => (b.onclick = () => { view = b.dataset.v; qa('#tabsTop button').forEach((x) => x.classList.toggle('on', x === b)); drawFeed(true); }));
+  function card(p, inThread) {
+    const likes = (p.likeCount || 0) + (p.iLiked ? 1 : 0);
+    return `<article class="tw" data-id="${p.id}">
+      <button class="fbtn" data-acc="${p.by}">${face(p.by)}</button>
+      <div class="twb"><div class="twh">${nameLine(p.by)}<span class="hd">${h(who(p.by).handle)}</span><span class="hd">· ${since(p.ts)}</span><button class="dots" data-dots="${p.id}">···</button></div>
+      <div class="twt">${rich(p.body)}</div>
+      ${inThread ? '' : `<div class="twa"><button data-open="${p.id}">${ICO_C}<span>${(p.comments || []).length || ''}</span></button>
+        <button data-heart="${p.id}" class="${p.iLiked ? 'red' : ''}">${ICO_H}<span>${short(likes)}</span></button></div>
+        ${p.by === 'mine' && p.charLiked ? `<div class="byline">${ICO_H}${h(who(state.cfg.dmWith).display)}님이 마음에 들어 합니다</div>` : ''}`}</div></article>`;
+  }
+  function drawFeed(top) {
+    const box = q('#feed'), y = top ? 0 : box.scrollTop;
+    const list = state.feed.filter((p) => view === 'all' || p.by === view).slice().reverse();
+    box.innerHTML = `<div class="genbar"><button id="gen" class="btn blue" ${making ? 'disabled' : ''}>${making ? '새 글 쓰는 중…' : '✨ 새 글 불러오기'}</button></div>` +
+      (list.length ? list.map((p) => card(p)).join('') : `<div class="none">${view === 'mine' ? '아직 내가 쓴 글이 없어요.<br>＋ 버튼으로 첫 글을 써 보세요.' : '아직 글이 없어요.<br>위의 버튼을 눌러 보세요.'}</div>`);
+    box.scrollTop = y;
+    q('#gen').onclick = makePosts;
+    wireCards(box);
+  }
+  function wireCards(root) {
+    qa('.tw', root).forEach((el) => {
+      const id = el.dataset.id;
+      el.onclick = (e) => { if (e.target.closest('[data-heart],[data-acc],[data-dots],a') || el.dataset.parent || el.classList.contains('focus')) return; showPost(id); };
+      holdable(el, () => postMenu(id, el.dataset.parent));
+    });
+    qa('[data-heart]', root).forEach((b) => (b.onclick = (e) => { e.stopPropagation(); heart(b.dataset.heart); }));
+    qa('[data-acc]', root).forEach((b) => (b.onclick = (e) => { e.stopPropagation(); showProfile(b.dataset.acc); }));
+    qa('[data-dots]', root).forEach((b) => (b.onclick = (e) => { e.stopPropagation(); postMenu(b.dataset.dots, b.closest('.tw')?.dataset.parent); }));
+  }
+  const findPost = (id) => state.feed.find((p) => p.id === id);
+  async function heart(id) { const p = findPost(id); if (!p) return; p.iLiked = !p.iLiked; await persist('feed'); refresh(); }
+  function postMenu(id, parent) {
+    if (parent) {
+      const p = findPost(parent), c = p?.comments.find((x) => x.id === id);
+      if (!c) return;
+      return choose([
+        { label: '복사', run: () => copyText(c.body) },
+        { label: '댓글 삭제', red: true, run: async () => { if (await confirmBox('이 댓글을 지울까요?', '삭제', true)) { p.comments = p.comments.filter((x) => x.id !== id); await persist('feed'); refresh(); } } },
+      ]);
+    }
+    const p = findPost(id); if (!p) return;
+    choose([
+      { label: '복사', run: () => copyText(p.body) },
+      { label: '게시물 삭제', red: true, run: async () => { if (await confirmBox('이 게시물을 지울까요?', '삭제', true)) { state.feed = state.feed.filter((x) => x.id !== id); await persist('feed'); if (layers.length) closeLayer(); else refresh(); } } },
+    ]);
+  }
+
+  async function makePosts() {
+    if (making) return;
+    making = true; refresh();
+    try {
+      const me = state.cfg.me.name || '나';
+      const res = await gen({
+        system: sheetOf(),
+        turns: [{ role: 'user', parts: [{ text:
+          `[최근 ${me}와 나눈 DM]\n${dmTranscript(40)}\n\n[지금까지 올라온 글]\n${feedDigest(12)}\n\n` +
+          `지금 SNS에 새로 올릴 글을 정해 줘. 공개 계정 0~1개, 비밀 계정 1~3개.\n` +
+          `- DM에서 느낀 감정과 요즘 일상이 자연스럽게 묻어나게. 이미 올린 글과 겹치지 않게.\n` +
+          `- 공개 계정에는 ${me}와의 사적인 대화나 관계를 절대 드러내지 마.\n` +
+          `- 각 글 280자 이내. 공개 계정 글의 likes 는 팬 반응을 생각한 숫자, 비밀 계정은 0~5.` }] }],
+        schema: { type: 'OBJECT', properties: { posts: { type: 'ARRAY', items: { type: 'OBJECT', properties: { account: { type: 'STRING', enum: ['official', 'secret'] }, text: { type: 'STRING' }, likes: { type: 'INTEGER' } }, required: ['account', 'text'] } } }, required: ['posts'] },
+      });
+      const now = Date.now(), list = (res.posts || []).filter((p) => p.text && (p.account === 'official' || p.account === 'secret'));
+      list.forEach((p, i) => state.feed.push({ id: newId(), by: p.account, body: String(p.text).trim().slice(0, 600), ts: now - (list.length - 1 - i) * 5 * 60000, likeCount: Math.max(0, p.likes | 0), comments: [] }));
+      await persist('feed');
+      say(list.length ? '새 글이 올라왔어요' : '이번엔 올릴 글이 없대요');
+    } catch (e) { say(e.message, 3500); }
+    making = false; refresh(true);
+  }
+
+  // 게시물 자세히 + 댓글
+  let answering = false;
+  function showPost(id) {
+    openLayer('게시물', (body, foot) => {
+      const p = findPost(id);
+      if (!p) { body.innerHTML = '<div class="none">지워진 게시물이에요</div>'; return; }
+      const likes = (p.likeCount || 0) + (p.iLiked ? 1 : 0);
+      body.innerHTML = `<div class="tw focus" data-id="${p.id}"><div class="fhead"><button data-acc="${p.by}">${face(p.by)}</button><div><div class="twh">${nameLine(p.by)}</div><div class="hd">${h(who(p.by).handle)}</div></div><button class="dots" data-dots="${p.id}">···</button></div>
+        <div class="ftext">${rich(p.body)}</div><div class="fwhen">${fullStamp(p.ts)}</div>
+        <div class="twa wide"><span>${ICO_C}<span>${(p.comments || []).length || ''}</span></span><button data-heart="${p.id}" class="${p.iLiked ? 'red' : ''}">${ICO_H}<span>${short(likes)}</span></button></div>
+        ${p.by === 'mine' && p.charLiked ? `<div class="byline">${ICO_H}${h(who(state.cfg.dmWith).display)}님이 마음에 들어 합니다</div>` : ''}</div>` +
+        (p.comments || []).map((c) => card({ id: c.id, by: c.by, body: c.body, ts: c.ts }, true).replace('<article class="tw"', `<article class="tw" data-parent="${p.id}"`)).join('') +
+        (answering && needsAnswer(p) ? `<div class="writing">${h(who(p.by === 'mine' ? state.cfg.dmWith : p.by).display)}님이 답글을 쓰고 있어요…</div>` : '');
+      wireCards(body);
+      foot.innerHTML = `<form class="cbar" id="cform"><textarea id="cin" rows="1" placeholder="답글 달기"></textarea><button class="btn blue sm" id="csend" disabled>답글</button></form>`;
+      const t = q('#cin', foot), b = q('#csend', foot);
+      t.oninput = () => { grow(t); b.disabled = !t.value.trim(); };
+      q('#cform', foot).onsubmit = async (e) => {
+        e.preventDefault();
+        const v = t.value.trim(); if (!v || b.disabled) return;
+        b.disabled = true; t.value = ''; grow(t);
+        p.comments = p.comments || [];
+        p.comments.push({ id: newId(), by: 'mine', body: v, ts: Date.now() });
+        await persist('feed'); paintLayer(false);
+        q('#layerBody').scrollTop = 1e6;
+        answerComments();
+      };
+    });
+  }
+  function needsAnswer(p) {
+    const cs = p.comments || [];
+    const lastChar = Math.max(0, ...cs.filter((c) => c.by !== 'mine').map((c) => c.ts));
+    return cs.some((c) => c.by === 'mine' && c.ts > lastChar) || (p.by === 'mine' && !cs.some((c) => c.by !== 'mine'));
+  }
+  async function answerComments() {
+    if (answering) return;
+    answering = true; refresh();
+    try {
+      for (let round = 0; round < 3; round++) {
+        const todo = state.feed.filter(needsAnswer).slice(-4);
+        if (!todo.length) break;
+        for (const p of todo) {
+          const me = state.cfg.me.name || '나';
+          const thread = (p.comments || []).map((c) => `${who(c.by).display}[${ACC_LABEL[c.by]}]: ${c.body}`).join('\n') || '(댓글 없음)';
+          const mineNote = p.by === 'mine'
+            ? `이건 ${me}가 올린 글이야. 공개·비밀 중 어울리는 계정으로 댓글을 달아 (다른 사람 눈을 의식하면 공개, 아니면 비밀). 마음에 드는지(like)도 정해.`
+            : `이건 네 ${ACC_LABEL[p.by]} 글이고 ${me}가 댓글을 달았어. 같은 계정으로 답글을 달아.`;
+          const r = await gen({
+            system: sheetOf(),
+            turns: [{ role: 'user', parts: [{ text: `[최근 DM]\n${dmTranscript(12)}\n\n[글] ${who(p.by).display}[${ACC_LABEL[p.by]}]: ${p.body}\n[댓글]\n${thread}\n\n${mineNote}\n- 1~2문장, 계정 분위기에 맞게.` }] }],
+            schema: { type: 'OBJECT', properties: { account: { type: 'STRING', enum: ['official', 'secret'] }, text: { type: 'STRING' }, like: { type: 'BOOLEAN' } }, required: ['text'] },
+          });
+          const acc = p.by === 'mine' ? (r.account === 'official' ? 'official' : 'secret') : p.by;
+          if (r.text) (p.comments = p.comments || []).push({ id: newId(), by: acc, body: String(r.text).trim().slice(0, 400), ts: Date.now() });
+          if (p.by === 'mine' && r.like) p.charLiked = true;
+          await persist('feed'); refresh();
+        }
+      }
+    } catch (e) { say(e.message + ' — 다시 댓글을 달면 다시 시도해요', 3800); }
+    answering = false; refresh();
+  }
+
+  // 내 글 쓰기
+  q('#fab').onclick = () => openLayer('새 게시물', (body, foot) => {
+    body.innerHTML = `<div class="compose">${face('mine')}<textarea id="pin" maxlength="280" placeholder="무슨 일이 있었나요?"></textarea></div><div class="cnt" id="pcnt">0 / 280</div>`;
+    foot.innerHTML = '<div class="foot1"><button class="btn blue full" id="post" disabled>게시하기</button></div>';
+    const t = q('#pin', body), b = q('#post', foot);
+    setTimeout(() => t.focus(), 60);
+    t.oninput = () => { q('#pcnt', body).textContent = `${t.value.length} / 280`; b.disabled = !t.value.trim(); };
+    b.onclick = async () => {
+      const v = t.value.trim(); if (!v) return;
+      b.disabled = true;
+      state.feed.push({ id: newId(), by: 'mine', body: v, ts: Date.now(), likeCount: 0, comments: [] });
+      await persist('feed');
+      layers.length = 0; paintLayer(true); view = 'all'; qa('#tabsTop button').forEach((x) => x.classList.toggle('on', x.dataset.v === 'all'));
+      goTab('home'); say('게시했어요');
+      answerComments();
+    };
+  });
+
+  // 프로필
+  function showProfile(acc) {
+    const p = who(acc);
+    openLayer(p.display, (body) => {
+      const list = state.feed.filter((x) => x.by === acc).slice().reverse();
+      body.innerHTML = `<div class="cover c-${acc}"></div><div class="pinfo">${face(acc, 'xl')}<h2>${nameLine(acc)}</h2><div class="hd">${h(p.handle)}</div>${p.bio ? `<p class="bio">${rich(p.bio)}</p>` : ''}
+        <div class="hd">게시물 <b>${list.length}</b>${acc !== 'mine' ? ' · <span class="pill">맞팔로우</span>' : ''}</div></div>` +
+        (list.length ? list.map((x) => card(x)).join('') : '<div class="none">아직 글이 없어요</div>');
+      wireCards(body);
+    });
+  }
+  q('#meFace').onclick = () => showProfile('mine');
+
+  // ───────────────────────────────── DM
+  let replying = false, queued = false, replyTimer = null, lastFail = false;
+  function drawDM(bottom) {
+    const box = q('#dmBox'), acc = state.cfg.dmWith === 'official' ? 'official' : 'secret', p = who(acc);
+    q('#dmHead').innerHTML = `<button data-acc="${acc}" class="fbtn">${face(acc, 'sm')}</button><div class="dmn"><div>${nameLine(acc)}</div><div class="hd">${h(p.handle)}</div></div>`;
+    q('#dmHead [data-acc]').onclick = () => showProfile(acc);
+    let html = `<div class="dmintro">${face(acc, 'lg')}<div>${nameLine(acc)}</div><div class="hd">${h(p.handle)}</div>${p.bio ? `<p class="bio">${rich(p.bio)}</p>` : ''}</div>`;
+    if (!state.dms.length) html += '<div class="none">먼저 인사해 보세요 👋</div>';
+    const lastUser = [...state.dms].reverse().find((d) => d.who === 'user');
+    state.dms.forEach((d, i) => {
+      const prev = state.dms[i - 1], next = state.dms[i + 1];
+      if (!prev || new Date(prev.ts).toDateString() !== new Date(d.ts).toDateString()) html += `<div class="dmday">${dayName(d.ts)}</div>`;
+      const end = !next || next.who !== d.who || next.ts - d.ts > 120000;
+      const big = !d.image && /^(\p{Extended_Pictographic}|\p{Emoji_Component}|\u200d|\ufe0f){1,8}$/u.test((d.body || '').replace(/\s/g, '')) && !/^[\d#*]+$/.test(d.body.trim());
+      const content = d.image ? `<img class="dmimg" src="${d.image}" alt="사진">${d.body ? `<div class="bb">${rich(d.body)}</div>` : ''}`
+        : big ? `<div class="bigmoji">${h(d.body)}</div>` : `<div class="bb">${d.heart ? '<i class="hrt">❤️</i>' : ''}${rich(d.body)}</div>`;
+      const retry = lastFail && !replying && d === lastUser && !state.dms.slice(i + 1).some((x) => x.who === 'char');
+      html += `<div class="msg ${d.who === 'user' ? 'me' : 'them'} ${prev && prev.who !== d.who ? 'sp' : ''} ${end ? 'end' : ''}" data-id="${d.id}">${content}` +
+        `${end || retry ? `<div class="mt">${retry ? '<button class="again" id="again">↻ 다시</button>' : ''}${end ? clock(d.ts) : ''}</div>` : ''}</div>`;
+    });
+    if (replying) html += '<div class="msg them sp end dots3"><div class="bb"><i></i><i></i><i></i></div></div>';
+    const keep = !bottom && box.scrollHeight - box.scrollTop - box.clientHeight > 80, y = box.scrollTop;
+    box.innerHTML = html;
+    box.scrollTop = keep ? y : box.scrollHeight;
+    qa('.msg[data-id]', box).forEach((m) => qa('.bb, .dmimg, .bigmoji', m).forEach((el) => holdable(el, () => dmMenu(m.dataset.id))));
+    qa('.dmimg', box).forEach((im) => (im.onclick = () => openLayer('사진', (b) => (b.innerHTML = `<div class="photo"><img src="${im.src}" alt=""></div>`))));
+    const again = q('#again', box); if (again) again.onclick = () => { lastFail = false; reply(); };
+  }
+  function dmMenu(id) {
+    const d = state.dms.find((x) => x.id === id); if (!d) return;
+    choose([
+      { label: d.heart ? '하트 빼기' : '❤️ 하트', run: async () => { d.heart = !d.heart; await persist('dms'); refresh(); } },
+      { label: '수정', run: async () => { const v = await textBox('메시지 수정', d.body); if (v != null) { d.body = v; await persist('dms'); refresh(); } } },
+      { label: '복사', run: () => copyText(d.body || '') },
+      { label: '삭제', red: true, run: async () => { if (await confirmBox('이 메시지를 지울까요?', '삭제', true)) { state.dms = state.dms.filter((x) => x.id !== id); await persist('dms'); refresh(); } } },
+    ]);
+  }
+  const dmIn = q('#dmIn');
+  dmIn.oninput = () => grow(dmIn);
+  dmIn.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing && !touchy()) { e.preventDefault(); sendDM(); } });
+  q('#dmForm').onsubmit = (e) => { e.preventDefault(); sendDM(); dmIn.focus(); };
+  async function sendDM(image) {
+    const v = image ? '' : dmIn.value.trim();
+    if (!v && !image) return;
+    if (!image) { dmIn.value = ''; grow(dmIn); }
+    state.dms.push({ id: newId(), who: 'user', body: v, image: image || '', ts: Date.now() });
+    lastFail = false;
+    await persist('dms'); drawDM(true);
+    clearTimeout(replyTimer);
+    replyTimer = setTimeout(reply, 1500);       // 연달아 보내면 모아서 한 번에 답
+  }
+  async function reply() {
+    replyTimer = null;
+    if (replying) { queued = true; return; }
+    replying = true; queued = false; refresh();
+    try {
+      const me = state.cfg.me.name || '나', max = Math.min(8, Math.max(1, state.cfg.ai.maxMsgs | 0 || 3));
+      const turns = [];
+      for (const d of state.dms.slice(-40)) {
+        const role = d.who === 'user' ? 'user' : 'model';
+        const parts = [];
+        if (d.image && d.ts > Date.now() - 6 * 3600000) parts.push({ inlineData: { mimeType: 'image/jpeg', data: d.image.split(',')[1] } });
+        else if (d.image) parts.push({ text: '(사진)' });
+        if (d.body) parts.push({ text: d.body });
+        if (!parts.length) continue;
+        const prev = turns[turns.length - 1];
+        if (prev && prev.role === role) prev.parts.push(...parts); else turns.push({ role, parts });
+      }
+      if (!turns.length || turns[0].role !== 'user') turns.unshift({ role: 'user', parts: [{ text: '(대화 시작)' }] });
+      if (turns[turns.length - 1].role !== 'user') { replying = false; refresh(); return; }
+      const sys = sheetOf() + `\n\n# 지금 할 일\n${me}와 SNS DM 중이야. 실제 DM처럼 답해.\n- 메시지 1~${max}개로 나눠 보내. 각각 짧게.\n- 지문·괄호 속 행동 묘사 없이 보낼 말만.\n` +
+        `- 최근 SNS 글이 대화에 이어지면 자연스럽게 언급해도 돼.\n\n# 최근 SNS\n${feedDigest(6)}`;
+      const r = await gen({ system: sys, turns, schema: { type: 'OBJECT', properties: { messages: { type: 'ARRAY', items: { type: 'STRING' } } }, required: ['messages'] } });
+      const out = (r.messages || []).map((m) => String(m).trim()).filter(Boolean).slice(0, max);
+      if (!out.length) throw new Error('답이 비어 있어요');
+      for (let i = 0; i < out.length; i++) {
+        if (i) { await wait(Math.min(1600, 350 + out[i].length * 25)); }
+        state.dms.push({ id: newId(), who: 'char', body: out[i], ts: Date.now() });
+        await persist('dms');
+        if (tab === 'dm' && !layers.length) drawDM(true); else q('#dmBadge').hidden = false;
+      }
+      tidyNotes();
+    } catch (e) { lastFail = true; say(e.message, 3500); }
+    replying = false;
+    refresh();
+    if (queued) reply();
+  }
+  q('#dmPic').onchange = async function () {
+    const f = this.files?.[0]; this.value = '';
+    if (!f) return;
+    try { sendDM(await shrink(f, 900, 0.82)); } catch { say('사진을 열지 못했어요'); }
+  };
+  async function shrink(file, edge, quality) {
+    const bmp = await createImageBitmap(file);
+    const k = Math.min(1, edge / Math.max(bmp.width, bmp.height));
+    const c = document.createElement('canvas');
+    c.width = Math.round(bmp.width * k); c.height = Math.round(bmp.height * k);
+    c.getContext('2d').drawImage(bmp, 0, 0, c.width, c.height);
+    return c.toDataURL('image/jpeg', quality);
+  }
+
+  // 대화가 쌓이면 기억 메모를 새로 정리
+  async function tidyNotes(force) {
+    const n = state.dms.length;
+    if (!force && n - (state.notes.count || 0) < 30) return;
+    try {
+      const me = state.cfg.me.name || '나';
+      const text = await gen({
+        system: '너는 두 사람의 대화를 읽고 핵심만 짧게 정리하는 기록 담당이다.',
+        turns: [{ role: 'user', parts: [{ text: `[이전 메모]\n${state.notes.text || '(없음)'}\n\n[새 대화]\n${dmTranscript(Math.min(80, n - (state.notes.count || 0) + 5))}\n\n` +
+          `${state.cfg.char.name || '캐릭터'} 입장에서 ${me}에 대해 기억해 둘 것을 500자 안쪽 목록으로 다시 정리해 줘. 새로 알게 된 사실, 약속과 날짜, 감정 변화, 둘 사이의 중요한 일 위주. 대화에 없는 건 쓰지 마.` }] }],
+        temp: 0.3,
+      });
+      state.notes = { text: text.trim(), count: n, at: Date.now() };
+      await persist('notes');
+      if (tab === 'set') refresh();
+    } catch { /* 다음 기회에 */ }
+  }
+
+  // ───────────────────────────────── 설정
+  let draft = null;
+  const FIELD = (path, label, kind = 'text', hint = '', ph = '') => ({ path, label, kind, hint, ph });
+  const GROUPS = [
+    ['캐릭터', [
+      FIELD('char.name', '캐릭터 이름'), FIELD('me.name', '캐릭터가 부르는 내 이름'),
+      FIELD('char.persona', '캐릭터 설정', 'long', '성격, 배경, 관계, 말버릇 등. 길어도 괜찮아요.'),
+      FIELD('char.aboutMe', '캐릭터가 아는 나', 'area', '(선택)'),
+      FIELD('char.voice', '말투 예시', 'area', '(선택) 실제로 할 법한 말 몇 줄'),
+      FIELD('char.avoid', '절대 하지 않는 것', 'area', '(선택)'),
+      FIELD('char.extra', '추가 지시', 'area', '(선택) 예: 반말만 써 / 스페인어 호칭은 가끔만'),
+    ]],
+    ['SNS 분위기', [
+      FIELD('dmWith', 'DM 하는 계정', 'acct'),
+      FIELD('tone.official', '공계 글 느낌', 'area', '비워 두면: 단정하고 공식적인 말투, 사생활은 숨김'),
+      FIELD('tone.secret', '비계 글 느낌', 'area', '비워 두면: 꾸밈없는 혼잣말과 속마음'),
+    ]],
+  ];
+  const getP = (o, p) => p.split('.').reduce((a, k) => a?.[k], o);
+  const setP = (o, p, v) => { const ks = p.split('.'), last = ks.pop(); ks.reduce((a, k) => (a[k] ??= {}), o)[last] = v; };
+  function fieldHTML(f) {
+    const v = getP(draft, f.path) ?? '';
+    const lab = `<label>${h(f.label)}</label>${f.hint ? `<div class="hint">${h(f.hint)}</div>` : ''}`;
+    if (f.kind === 'acct') return `<div class="fld">${lab}<select class="inp" data-p="${f.path}"><option value="secret" ${v !== 'official' ? 'selected' : ''}>비계</option><option value="official" ${v === 'official' ? 'selected' : ''}>공계</option></select></div>`;
+    if (f.kind === 'text') return `<div class="fld">${lab}<input class="inp" data-p="${f.path}" value="${h(v)}" placeholder="${h(f.ph)}"></div>`;
+    return `<div class="fld">${lab}<textarea class="inp ${f.kind === 'long' ? 'tall' : ''}" data-p="${f.path}" placeholder="${h(f.ph)}">${h(v)}</textarea></div>`;
+  }
+  function acctHTML(acc) {
+    const a = draft.acc[acc], p = who(acc);
+    return `<div class="box"><div class="boxh"><span id="av-${acc}">${a.avatar ? `<span class="face" style="background-image:url(${a.avatar})"></span>` : face(acc)}</span><b>${ACC_LABEL[acc]}</b>
+      <label class="btn soft sm">사진<input type="file" accept="image/*" data-av="${acc}" hidden></label></div>
+      <div class="fld"><label>이름</label><input class="inp" data-p="acc.${acc}.display" value="${h(a.display)}" placeholder="${h(p.display)}"></div>
+      <div class="fld"><label>아이디</label><input class="inp" data-p="acc.${acc}.handle" value="${h(a.handle)}" placeholder="${h(p.handle)}" autocapitalize="off" autocorrect="off"></div>
+      <div class="fld"><label>소개</label><textarea class="inp" data-p="acc.${acc}.bio" placeholder="(선택)">${h(a.bio)}</textarea></div></div>`;
+  }
+  function drawSettings() {
+    draft = JSON.parse(JSON.stringify(state.cfg));
+    const ai = draft.ai, box = q('#setBox');
+    box.innerHTML = GROUPS.map(([title, fs], gi) => `<section><h3>${title}</h3>${fs.map(fieldHTML).join('')}${gi === 1 ? ACC.map(acctHTML).join('') : ''}</section>`).join('') +
+      `<section><h3>AI 연결</h3>
+        <div class="fld"><label>Gemini API 키</label><div class="hint">aistudio.google.com 에서 받은 키. 이 기기에만 저장돼요. 한도가 차면 다음 키를 써요.</div>
+          ${[0, 1, 2].map((i) => `<input class="inp mono" type="password" data-key="${i}" value="${h(ai.keys[i] || '')}" placeholder="${i ? `예비 키 ${i} (선택)` : '키 붙여 넣기'}" autocomplete="off">`).join('')}
+          <button class="btn soft full" id="loadModels">연결 확인 · 모델 불러오기</button></div>
+        <div class="fld"><label>주로 쓸 모델</label><select class="inp" id="mMain" data-p="ai.model">${modelOpts(ai.model)}</select></div>
+        <div class="fld"><label>예비 모델</label><div class="hint">주 모델이 바쁘거나 한도가 찼을 때</div><select class="inp" id="mBack" data-p="ai.backup"><option value="">(없음)</option>${modelOpts(ai.backup, true)}</select></div>
+        <div class="fld"><label>창의성 <span id="crv">${Number(ai.creativity).toFixed(1)}</span></label><input type="range" min="0" max="2" step="0.1" data-p="ai.creativity" value="${ai.creativity}"></div>
+        <div class="fld"><label>DM 한 번에 최대 메시지 수</label><input class="inp" type="number" min="1" max="8" data-p="ai.maxMsgs" value="${ai.maxMsgs}"></div>
+      </section>
+      <section><h3>기억 메모</h3><div class="hint">DM이 30개 쌓일 때마다 캐릭터가 나에 대해 정리해요. 직접 고쳐도 돼요.</div>
+        <textarea class="inp tall" id="notes" placeholder="아직 메모가 없어요">${h(state.notes.text)}</textarea>
+        <div class="row2"><button class="btn soft" id="noteSave">메모 저장</button><button class="btn soft" id="noteRedo">지금 다시 정리</button></div></section>
+      <section><h3>데이터</h3><div class="hint">모든 대화와 글은 이 기기에만 있어요. 앱 아이콘을 지우거나 폰을 바꾸기 전에 꼭 백업하세요.</div>
+        <div class="row2"><button class="btn soft" id="bkOut">백업 파일 저장</button><label class="btn soft">백업 불러오기<input type="file" id="bkIn" accept="application/json,.json" hidden></label></div>
+        <button class="btn soft full redtxt" id="wipe">대화·글 모두 지우기</button></section>`;
+    qa('[data-p]', box).forEach((el) => (el.oninput = el.onchange = () => {
+      let v = el.type === 'number' || el.type === 'range' ? Number(el.value) : el.value;
+      if (/\.handle$/.test(el.dataset.p) && v && !String(v).startsWith('@')) v = '@' + v;
+      setP(draft, el.dataset.p, v);
+      if (el.type === 'range') q('#crv').textContent = Number(v).toFixed(1);
+      if (el.tagName === 'TEXTAREA') grow(el);
+      dirty(true);
+    }));
+    qa('textarea', box).forEach((t) => setTimeout(() => grow(t), 0));
+    qa('[data-key]', box).forEach((el) => (el.oninput = () => { draft.ai.keys[+el.dataset.key] = el.value.trim(); dirty(true); }));
+    qa('[data-av]', box).forEach((inp) => (inp.onchange = async () => {
+      const f = inp.files?.[0], acc = inp.dataset.av; inp.value = '';
+      if (!f) return;
+      try { draft.acc[acc].avatar = await shrink(f, 320, 0.85); q('#av-' + acc).innerHTML = `<span class="face" style="background-image:url(${draft.acc[acc].avatar})"></span>`; dirty(true); }
+      catch { say('사진을 열지 못했어요'); }
+    }));
+    q('#loadModels').onclick = async () => {
+      const k = (draft.ai.keys || []).find((x) => x && x.trim());
+      if (!k) return say('키를 먼저 넣어 주세요');
+      say('확인하는 중…', 8000);
+      try {
+        modelCache = await listModels(k.trim());
+        try { localStorage.setItem('tl-models', JSON.stringify(modelCache)); } catch {}
+        if (!draft.ai.model) draft.ai.model = pickDefault(modelCache);
+        q('#mMain').innerHTML = modelOpts(draft.ai.model);
+        q('#mBack').innerHTML = '<option value="">(없음)</option>' + modelOpts(draft.ai.backup, true);
+        dirty(true); say(`연결됐어요! 모델 ${modelCache.length}개`);
+      } catch (e) { say(e.message, 3500); }
+    };
+    q('#noteSave').onclick = async () => { state.notes = { ...state.notes, text: q('#notes').value, at: Date.now() }; await persist('notes'); say('메모를 저장했어요'); };
+    q('#noteRedo').onclick = async () => { say('정리하는 중…', 8000); await tidyNotes(true); say('다시 정리했어요'); };
+    q('#bkOut').onclick = backupOut;
+    q('#bkIn').onchange = backupIn;
+    q('#wipe').onclick = async () => {
+      if (!(await confirmBox('DM, 게시물, 기억 메모를 전부 지울까요? 설정은 남아요. 되돌릴 수 없어요.', '모두 지우기', true))) return;
+      state.dms = []; state.feed = []; state.notes = { text: '', count: 0 };
+      await Promise.all(['dms', 'feed', 'notes'].map(persist)); say('지웠어요'); refresh();
+    };
+    dirty(false);
+  }
+  let modelCache = (() => { try { return JSON.parse(localStorage.getItem('tl-models') || '[]'); } catch { return []; } })();
+  function pickDefault(list) {
+    return list.find((m) => /flash-lite/i.test(m) && !/preview|exp/i.test(m)) || list.find((m) => /flash/i.test(m) && !/preview|exp/i.test(m)) || list[0] || '';
+  }
+  function modelOpts(cur, backup) {
+    const list = [...new Set([...(modelCache || []), cur].filter(Boolean))];
+    if (!list.length) return `<option value="">${backup ? '' : '위의 버튼으로 모델을 불러오세요'}</option>`;
+    return list.map((m) => `<option value="${h(m)}" ${m === cur ? 'selected' : ''}>${h(m)}</option>`).join('');
+  }
+  function dirty(on) { q('#saveRow').hidden = !on; }
+  q('#cancelSet').onclick = () => drawSettings();
+  q('#saveSet').onclick = async () => {
+    draft.ai.keys = (draft.ai.keys || []).map((k) => (k || '').trim());
+    state.cfg = draft; state.cfg.setup = true;
+    await persist('cfg');
+    usedUp.clear();
+    q('#meFace').innerHTML = face('mine', 'sm');
+    say('저장했어요'); drawSettings();
+  };
+  function backupOut() {
+    const data = JSON.stringify({ app: 'timeline', v: 1, at: Date.now(), cfg: { ...state.cfg, ai: { ...state.cfg.ai, keys: [] } }, dms: state.dms, feed: state.feed, notes: state.notes });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([data], { type: 'application/json' }));
+    const d = new Date();
+    a.download = `timeline-backup-${d.getFullYear()}${String(d.getMonth() + 1).padStart(2, '0')}${String(d.getDate()).padStart(2, '0')}.json`;
+    document.body.appendChild(a); a.click(); a.remove();
+    say('백업 파일을 만들었어요 (API 키는 빼고 저장돼요)', 3500);
+  }
+  async function backupIn() {
+    const f = this.files?.[0]; this.value = '';
+    if (!f) return;
+    try {
+      const j = JSON.parse(await f.text());
+      if (j.app !== 'timeline') throw new Error();
+      if (!(await confirmBox('지금 있는 대화와 글을 백업 내용으로 바꿀까요? (API 키는 그대로 둬요)', '불러오기'))) return;
+      const keep = state.cfg.ai.keys;
+      state.cfg = deepMerge(BLANK(), j.cfg || {}); state.cfg.ai.keys = keep; state.cfg.setup = true;
+      state.dms = j.dms || []; state.feed = j.feed || []; state.notes = j.notes || { text: '', count: 0 };
+      await Promise.all(['cfg', 'dms', 'feed', 'notes'].map(persist));
+      say('불러왔어요'); q('#meFace').innerHTML = face('mine', 'sm'); refresh();
+    } catch { say('백업 파일이 아니에요', 3000); }
+  }
+
+  // ───────────────────────────────── 처음 시작
+  function welcome() {
+    q('#hello').hidden = false; q('#app').hidden = true;
+    const w = q('#hello');
+    w.innerHTML = `<div class="hi"><div class="logo">@</div><h1>타임라인</h1><p class="hd">캐릭터의 공계와 비계, 그리고 DM.</p>
+      <div class="fld"><label>Gemini API 키</label><div class="hint">aistudio.google.com → API 키 만들기 (새 프로젝트로). 이 기기에만 저장돼요.</div><input class="inp mono" id="hk" type="password" autocomplete="off" placeholder="키 붙여 넣기"></div>
+      <div class="fld"><label>캐릭터 이름</label><input class="inp" id="hc"></div>
+      <div class="fld"><label>캐릭터가 부르는 내 이름</label><input class="inp" id="hm"></div>
+      <button class="btn blue full" id="hgo">시작하기</button>
+      <p class="hint" style="margin-top:14px">캐릭터 설정, 계정 아이디·프사는 시작한 뒤 설정에서 넣어요.</p></div>`;
+    q('#hgo').onclick = async function () {
+      const k = q('#hk').value.trim(), c = q('#hc').value.trim(), m = q('#hm').value.trim();
+      if (!k || !c || !m) return say('세 칸을 모두 채워 주세요');
+      this.disabled = true; say('연결 확인 중…', 8000);
+      try {
+        modelCache = await listModels(k);
+        try { localStorage.setItem('tl-models', JSON.stringify(modelCache)); } catch {}
+        state.cfg.ai.keys = [k]; state.cfg.ai.model = pickDefault(modelCache);
+        state.cfg.char.name = c; state.cfg.me.name = m; state.cfg.setup = true;
+        await persist('cfg');
+        q('#hello').hidden = true; q('#app').hidden = false;
+        q('#meFace').innerHTML = face('mine', 'sm');
+        say('준비됐어요! 설정에서 캐릭터 설정을 넣어 주세요', 3500);
+        goTab('set');
+      } catch (e) { this.disabled = false; say(e.message, 3500); }
+    };
+  }
+
+  (async () => {
+    try { await navigator.storage?.persist?.(); } catch {}
+    await loadState();
+    if (!state.cfg.setup) return welcome();
+    q('#app').hidden = false;
+    q('#meFace').innerHTML = face('mine', 'sm');
+    goTab('home');
+  })();
+})();
