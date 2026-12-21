@@ -397,11 +397,13 @@
 
   // 내 글 쓰기
   q('#fab').onclick = () => openLayer('새 게시물', (body, foot) => {
-    body.innerHTML = `<div class="compose">${face('mine')}<textarea id="pin" maxlength="280" placeholder="무슨 일이 있었나요?"></textarea></div><div class="cnt" id="pcnt">0 / 280</div>`;
-    foot.innerHTML = '<div class="foot1"><button class="btn blue full" id="post" disabled>게시하기</button></div>';
-    const t = q('#pin', body), b = q('#post', foot);
+    // 아이폰은 키보드가 아래를 가려서, 게시 버튼을 위에 둔다
+    body.innerHTML = `<div class="ctop"><span class="cnt" id="pcnt">0 / 280</span><button class="btn blue sm" id="post" disabled>게시하기</button></div>` +
+      `<div class="compose">${face('mine')}<textarea id="pin" maxlength="280" placeholder="무슨 일이 있었나요?"></textarea></div>`;
+    const t = q('#pin', body), b = q('#post', body);
     setTimeout(() => t.focus(), 60);
-    t.oninput = () => { q('#pcnt', body).textContent = `${t.value.length} / 280`; b.disabled = !t.value.trim(); };
+    const upd = () => { q('#pcnt', body).textContent = `${t.value.length} / 280`; b.disabled = !t.value.trim(); };
+    t.oninput = upd; t.onkeyup = upd; t.addEventListener('compositionend', upd);
     b.onclick = async () => {
       const v = t.value.trim(); if (!v) return;
       b.disabled = true;
