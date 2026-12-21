@@ -117,9 +117,9 @@
     q('#layerTitle').textContent = top.title;
     const body = q('#layerBody'), foot = q('#layerFoot'), y = fresh ? 0 : body.scrollTop;
     foot.innerHTML = '';
+    pane.hidden = false;            // 먼저 보이게 해야 안에서 focus(키보드)가 된다
     top.paint(body, foot);
     body.scrollTop = y;
-    pane.hidden = false;
   }
   function closeLayer() { layers.pop(); paintLayer(true); if (!layers.length) refresh(); }
   q('#layerBack').onclick = closeLayer;
@@ -401,7 +401,9 @@
     body.innerHTML = `<div class="ctop"><span class="cnt" id="pcnt">0 / 280</span><button class="btn blue sm" id="post" disabled>게시하기</button></div>` +
       `<div class="compose">${face('mine')}<textarea id="pin" maxlength="280" placeholder="무슨 일이 있었나요?"></textarea></div>`;
     const t = q('#pin', body), b = q('#post', body);
-    setTimeout(() => t.focus(), 60);
+    // 아이폰은 버튼을 누른 그 순간에 바로 focus 해야 키보드가 올라온다
+    t.focus({ preventScroll: true });
+    q('.compose', body).onclick = () => t.focus();
     const upd = () => { q('#pcnt', body).textContent = `${t.value.length} / 280`; b.disabled = !t.value.trim(); };
     t.oninput = upd; t.onkeyup = upd; t.addEventListener('compositionend', upd);
     b.onclick = async () => {
