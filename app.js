@@ -216,7 +216,7 @@
   }
   function dmTranscript(n = 30) {
     const me = state.cfg.me.name || '나', cn = state.cfg.char.name || '그 사람';
-    return state.dms.slice(-n).map((d) => `${d.who === 'user' ? me : cn}: ${d.image ? '(사진) ' : ''}${d.body || ''}`).join('\n') || '(아직 없음)';
+    return state.dms.slice(-n).map((d) => d.who === 'sys' ? `(음성통화 ${callLen(d.dur)})` : `${d.who === 'user' ? me : cn}: ${d.call ? '(통화 중) ' : ''}${d.image ? '(사진) ' : ''}${d.body || ''}`).join('\n') || '(아직 없음)';
   }
   function feedDigest(n = 10) {
     return state.feed.slice(-n).map((p) => `${who(p.by).display}[${ACC_LABEL[p.by]}] ${since(p.ts)} 전: ${p.body}${p.quote ? ` (인용: ${p.quote.name} "${p.quote.text}")` : ''}` +
@@ -440,19 +440,23 @@
   let replying = false, queued = false, replyTimer = null, lastFail = false;
   function drawDM(bottom) {
     const box = q('#dmBox'), acc = state.cfg.dmWith === 'official' ? 'official' : 'secret', p = who(acc);
-    q('#dmHead').innerHTML = `<button data-acc="${acc}" class="fbtn">${face(acc, 'sm')}</button><div class="dmn"><div>${nameLine(acc)}</div><div class="hd">${h(p.handle)}</div></div>`;
+    q('#dmHead').innerHTML = `<button data-acc="${acc}" class="fbtn">${face(acc, 'sm')}</button><div class="dmn"><div>${nameLine(acc)}</div><div class="hd">${h(p.handle)}</div></div>` +
+      `<button class="ib" id="callBtn" aria-label="음성통화"><svg viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" d="M6.6 3.5h2.6l1.4 4-2 1.3a11 11 0 0 0 6.6 6.6l1.3-2 4 1.4v2.6a2 2 0 0 1-2.2 2A16.5 16.5 0 0 1 4.6 5.7a2 2 0 0 1 2-2.2Z"/></svg></button>`;
     q('#dmHead [data-acc]').onclick = () => showProfile(acc);
+    q('#callBtn').onclick = startCall;
     let html = `<div class="dmintro">${face(acc, 'lg')}<div>${nameLine(acc)}</div><div class="hd">${h(p.handle)}</div>${p.bio ? `<p class="bio">${rich(p.bio)}</p>` : ''}</div>`;
-    if (!state.dms.length) html += '<div class="none">먼저 인사해 보세요 👋</div>';
-    const lastUser = [...state.dms].reverse().find((d) => d.who === 'user');
-    state.dms.forEach((d, i) => {
-      const prev = state.dms[i - 1], next = state.dms[i + 1];
+    const shown = state.dms.filter((d) => !d.call);
+    if (!shown.length) html += '<div class="none">먼저 인사해 보세요 👋</div>';
+    const lastUser = [...shown].reverse().find((d) => d.who === 'user');
+    shown.forEach((d, i) => {
+      const prev = shown[i - 1], next = shown[i + 1];
       if (!prev || new Date(prev.ts).toDateString() !== new Date(d.ts).toDateString()) html += `<div class="dmday">${dayName(d.ts)}</div>`;
+      if (d.who === 'sys') { html += `<div class="callrec" data-call="${d.callId}"><span class="cic">${ICO_CALL}</span><div><b>음성통화</b><div class="hd">${callLen(d.dur)} · ${clock(d.ts)}</div></div><span class="hd">›</span></div>`; return; }
       const end = !next || next.who !== d.who || next.ts - d.ts > 120000;
       const big = !d.image && /^(\p{Extended_Pictographic}|\p{Emoji_Component}|\u200d|\ufe0f){1,8}$/u.test((d.body || '').replace(/\s/g, '')) && !/^[\d#*]+$/.test(d.body.trim());
       const content = d.image ? `<img class="dmimg" src="${d.image}" alt="사진">${d.body ? `<div class="bb">${rich(d.body)}</div>` : ''}`
         : big ? `<div class="bigmoji">${h(d.body)}</div>` : `<div class="bb">${d.heart ? '<i class="hrt">❤️</i>' : ''}${rich(d.body)}</div>`;
-      const retry = lastFail && !replying && d === lastUser && !state.dms.slice(i + 1).some((x) => x.who === 'char');
+      const retry = lastFail && !replying && d === lastUser && !shown.slice(i + 1).some((x) => x.who === 'char');
       html += `<div class="msg ${d.who === 'user' ? 'me' : 'them'} ${prev && prev.who !== d.who ? 'sp' : ''} ${end ? 'end' : ''}" data-id="${d.id}">${content}` +
         `${end || retry ? `<div class="mt">${retry ? '<button class="again" id="again">↻ 다시</button>' : ''}${end ? clock(d.ts) : ''}</div>` : ''}</div>`;
     });
@@ -463,6 +467,7 @@
     qa('.msg[data-id]', box).forEach((m) => qa('.bb, .dmimg, .bigmoji', m).forEach((el) => holdable(el, () => dmMenu(m.dataset.id))));
     qa('.dmimg', box).forEach((im) => (im.onclick = () => openLayer('사진', (b) => (b.innerHTML = `<div class="photo"><img src="${im.src}" alt=""></div>`))));
     const again = q('#again', box); if (again) again.onclick = () => { lastFail = false; reply(); };
+    qa('.callrec', box).forEach((el) => (el.onclick = () => showCallLog(el.dataset.call)));
   }
   function dmMenu(id) {
     const d = state.dms.find((x) => x.id === id); if (!d) return;
@@ -495,6 +500,7 @@
       const me = state.cfg.me.name || '나', max = Math.min(8, Math.max(1, state.cfg.ai.maxMsgs | 0 || 3));
       const turns = [];
       for (const d of state.dms.slice(-40)) {
+        if (d.who === 'sys') { const pr = turns[turns.length - 1], t = { text: `(방금 ${callLen(d.dur)} 동안 음성통화를 했어)` }; if (pr && pr.role === 'user') pr.parts.push(t); else turns.push({ role: 'user', parts: [t] }); continue; }
         const role = d.who === 'user' ? 'user' : 'model';
         const parts = [];
         if (d.image && d.ts > Date.now() - 6 * 3600000) parts.push({ inlineData: { mimeType: 'image/jpeg', data: d.image.split(',')[1] } });
@@ -535,6 +541,101 @@
     c.width = Math.round(bmp.width * k); c.height = Math.round(bmp.height * k);
     c.getContext('2d').drawImage(bmp, 0, 0, c.width, c.height);
     return c.toDataURL('image/jpeg', quality);
+  }
+
+  // ───────────────────────────────── 음성통화 (화면만 통화처럼, 대화는 글자로)
+  const ICO_CALL = '<svg viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" d="M6.6 3.5h2.6l1.4 4-2 1.3a11 11 0 0 0 6.6 6.6l1.3-2 4 1.4v2.6a2 2 0 0 1-2.2 2A16.5 16.5 0 0 1 4.6 5.7a2 2 0 0 1 2-2.2Z"/></svg>';
+  function callLen(sec) { sec = Math.max(0, Math.round(sec || 0)); const m = Math.floor(sec / 60), s2 = sec % 60; return m ? `${m}분 ${s2}초` : `${s2}초`; }
+  const call = { id: '', start: 0, tick: null, busy: false, again: false, el: null };
+  function startCall() {
+    if (call.id) return;
+    const acc = state.cfg.dmWith === 'official' ? 'official' : 'secret', p = who(acc);
+    call.id = newId(); call.start = 0; call.busy = false; call.again = false;
+    const el = document.createElement('div');
+    el.className = 'callscr';
+    el.innerHTML = `<div class="cstate" id="cState">연결 중…</div><div class="cface ring">${face(acc, 'xxl')}</div><div class="cname">${h(p.display)}</div>
+      <div class="clines" id="cLines"></div>
+      <form class="cinput" id="cForm" autocomplete="off"><textarea id="cIn" rows="1" placeholder="말하기…"></textarea><button class="cbtn send" aria-label="말하기"><svg viewBox="0 0 24 24"><path d="M3.4 20.4 21 12 3.4 3.6 3.4 10l12.6 2-12.6 2z" fill="currentColor"/></svg></button></form>
+      <div class="cctl"><button class="cbtn" id="cMute" aria-label="음소거"><svg viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg></button>
+      <button class="cbtn end" id="cEnd" aria-label="통화 종료"><svg viewBox="0 0 24 24"><path fill="currentColor" d="M12 9c-2.6 0-5.1.5-7.3 1.6-.8.4-1.2 1.3-1 2.2l.5 2a1.5 1.5 0 0 0 1.9 1l2.7-.9a1.5 1.5 0 0 0 1-1.4V12a13 13 0 0 1 4.4 0v1.5c0 .6.4 1.2 1 1.4l2.7.9a1.5 1.5 0 0 0 1.9-1l.5-2c.2-.9-.2-1.8-1-2.2A16 16 0 0 0 12 9Z"/></svg></button>
+      <button class="cbtn" id="cSpk" aria-label="스피커"><svg viewBox="0 0 24 24"><path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><path d="M15.5 9a4 4 0 0 1 0 6M18 6.5a7.5 7.5 0 0 1 0 11" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg></button></div>`;
+    q('#app').appendChild(el); call.el = el;
+    const input = q('#cIn', el);
+    input.oninput = () => grow(input);
+    input.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing && !touchy()) { e.preventDefault(); q('#cForm', el).requestSubmit(); } });
+    q('#cForm', el).onsubmit = async (e) => {
+      e.preventDefault();
+      const v = input.value.trim(); if (!v || !call.start) return;
+      input.value = ''; grow(input); input.focus();
+      state.dms.push({ id: newId(), who: 'user', body: v, ts: Date.now(), call: call.id });
+      await persist('dms'); drawLines();
+      callTalk();
+    };
+    qa('#cMute, #cSpk', el).forEach((b) => (b.onclick = () => b.classList.toggle('on')));
+    q('#cEnd', el).onclick = endCall;
+    // 신호음 잠깐 → 연결
+    setTimeout(() => {
+      if (!call.id) return;
+      call.start = Date.now();
+      q('.cface', el).classList.remove('ring');
+      call.tick = setInterval(() => { const st = q('#cState'); if (st) st.textContent = clockLen(); }, 1000);
+      q('#cState', el).textContent = '00:00';
+      callTalk(true);
+    }, 2200);
+  }
+  function clockLen() { const s2 = Math.floor((Date.now() - call.start) / 1000); return `${String(Math.floor(s2 / 60)).padStart(2, '0')}:${String(s2 % 60).padStart(2, '0')}`; }
+  function drawLines(typing) {
+    const box = q('#cLines'); if (!box) return;
+    const lines = state.dms.filter((d) => d.call === call.id);
+    box.innerHTML = lines.map((d) => `<div class="cl ${d.who === 'user' ? 'me' : 'them'}">${h(d.body)}</div>`).join('') + (typing ? '<div class="cl them dotsc"><i></i><i></i><i></i></div>' : '');
+    box.scrollTop = box.scrollHeight;
+  }
+  async function callTalk(first) {
+    if (call.busy) { call.again = true; return; }
+    call.busy = true; call.again = false;
+    const myId = call.id;
+    drawLines(true);
+    try {
+      const me = state.cfg.me.name || '나';
+      const turns = [];
+      for (const d of state.dms.slice(-40)) {
+        if (d.who === 'sys' || (!d.body && !d.image)) continue;
+        const role = d.who === 'user' ? 'user' : 'model';
+        const t = { text: (d.image && !d.body) ? '(사진)' : d.body };
+        const pr = turns[turns.length - 1];
+        if (pr && pr.role === role) pr.parts.push(t); else turns.push({ role, parts: [t] });
+      }
+      if (first) { const t = { text: `(${me}에게서 전화가 와서 방금 받았어. 받으면서 첫마디를 해)` }; const pr = turns[turns.length - 1]; if (pr && pr.role === 'user') pr.parts.push(t); else turns.push({ role: 'user', parts: [t] }); }
+      if (!turns.length || turns[0].role !== 'user') turns.unshift({ role: 'user', parts: [{ text: '(대화 시작)' }] });
+      if (turns[turns.length - 1].role !== 'user') { call.busy = false; drawLines(); return; }
+      const sys = sheetOf() + `\n\n# 지금 할 일\n${me}와 음성통화 중이야. 실제로 소리 내어 말하듯이 대답해.\n- 1~2마디로 짧게. 통화처럼 자연스러운 맞장구, 머뭇거림, 웃음소리(하하, 흐흐) 정도는 괜찮아.\n- 이모지, 이모티콘, 괄호 속 행동 묘사, 링크는 쓰지 마. 글이 아니라 말이야.`;
+      const r = await gen({ system: sys, turns, schema: { type: 'OBJECT', properties: { lines: { type: 'ARRAY', items: { type: 'STRING' } } }, required: ['lines'] } });
+      const out = (r.lines || []).map((x) => String(x).trim()).filter(Boolean).slice(0, 2);
+      for (let i = 0; i < out.length; i++) {
+        if (call.id !== myId) break;
+        if (i) { drawLines(true); await wait(Math.min(1400, 300 + out[i].length * 30)); }
+        state.dms.push({ id: newId(), who: 'char', body: out[i], ts: Date.now(), call: myId });
+        await persist('dms'); drawLines();
+      }
+    } catch (e) { say(e.message + ' — 다시 말해 보세요', 3200); drawLines(); }
+    call.busy = false;
+    if (call.again && call.id === myId) callTalk();
+  }
+  async function endCall() {
+    const id = call.id; if (!id) return;
+    clearInterval(call.tick);
+    const dur = call.start ? (Date.now() - call.start) / 1000 : 0;
+    call.id = ''; call.el?.remove(); call.el = null;
+    state.dms.push({ id: newId(), who: 'sys', kind: 'call', callId: id, dur, ts: Date.now() });
+    await persist('dms');
+    refresh();
+  }
+  function showCallLog(id) {
+    openLayer('통화 내용', (body) => {
+      const lines = state.dms.filter((d) => d.call === id);
+      body.innerHTML = lines.length ? `<div class="dmscroll">${lines.map((d) => `<div class="msg ${d.who === 'user' ? 'me' : 'them'} end"><div class="bb">${rich(d.body)}</div><div class="mt">${clock(d.ts)}</div></div>`).join('')}</div>`
+        : '<div class="none">주고받은 말이 없어요</div>';
+    });
   }
 
   // 대화가 쌓이면 기억 메모를 새로 정리
