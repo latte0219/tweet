@@ -255,7 +255,7 @@
   function drawFeed(top) {
     const box = q('#feed'), y = top ? 0 : box.scrollTop;
     const list = state.feed.filter((p) => view === 'all' || p.by === view).slice().reverse();
-    const genLabel = { all: '✨ 새 글 불러오기', official: '✨ 공계 새 글 불러오기', secret: '✨ 비계 새 글 불러오기' }[view];
+    const genLabel = { all: '새 글 불러오기', official: '공계 새 글 불러오기', secret: '비계 새 글 불러오기' }[view];
     box.innerHTML = (genLabel ? `<div class="genbar"><button id="gen" class="btn blue" ${making ? 'disabled' : ''}>${making ? '새 글 쓰는 중…' : genLabel}</button></div>` : '') +
       (list.length ? list.map((p) => card(p)).join('') : `<div class="none">${view === 'mine' ? '아직 내가 쓴 글이 없어요.<br>＋ 버튼으로 첫 글을 써 보세요.' : '아직 글이 없어요.<br>위의 버튼을 눌러 보세요.'}</div>`);
     box.scrollTop = y;
