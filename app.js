@@ -1,4 +1,4 @@
-// 타임라인 — 캐릭터의 공개 계정 · 비밀 계정 · DM
+// 타임라인 — 그 사람의 공개 계정 · 비밀 계정 · DM
 // 모든 데이터는 이 기기의 IndexedDB 에만 저장. AI 는 브라우저에서 Gemini API 를 바로 호출.
 (() => {
   'use strict';
@@ -128,7 +128,7 @@
   const ACC = ['official', 'secret', 'mine'];
   const ACC_LABEL = { official: '공계', secret: '비계', mine: '내 계정' };
   function who(acc) {
-    const a = state.cfg.acc[acc] || {}, cn = state.cfg.char.name || '캐릭터', mn = state.cfg.me.name || '나';
+    const a = state.cfg.acc[acc] || {}, cn = state.cfg.char.name || '그 사람', mn = state.cfg.me.name || '나';
     const fallback = { official: [cn, '@' + 'official'], secret: [cn, '@' + 'secret'], mine: [mn, '@' + 'me'] }[acc];
     return { display: a.display || fallback[0], handle: a.handle || fallback[1], bio: a.bio || '', avatar: a.avatar || '' };
   }
@@ -192,26 +192,26 @@
     throw new Error(last || '답을 받지 못했어요');
   }
 
-  // ───────────────────────────────── 캐릭터에게 주는 설명
+  // ───────────────────────────────── AI 에게 건네는 소개
   function sheetOf() {
     const c = state.cfg.char, me = state.cfg.me.name || '나', parts = [];
-    parts.push(`# 너는 누구인가\n너는 "${c.name || '캐릭터'}"이다. 아래 설정을 바탕으로 "${me}"와 관계를 이어 간다.`);
-    if (c.persona) parts.push(`# 캐릭터 설정\n${c.persona}`);
-    if (c.aboutMe) parts.push(`# ${me}에 대해 알고 있는 것\n${c.aboutMe}`);
-    if (c.voice) parts.push(`# 말투 참고\n${c.voice}`);
-    if (c.avoid) parts.push(`# 절대 하지 않는 것\n${c.avoid}`);
-    if (c.extra) parts.push(`# 추가 지시\n${c.extra}`);
+    parts.push(`# 역할\n너는 "${c.name || '그 사람'}"(으)로서 "${me}"와 SNS에서 지낸다. 아래 정보가 곧 너 자신이다.`);
+    if (c.persona) parts.push(`# 어떤 사람인가\n${c.persona}`);
+    if (c.aboutMe) parts.push(`# ${me}는 이런 사람\n${c.aboutMe}`);
+    if (c.voice) parts.push(`# 말하는 방식\n${c.voice}`);
+    if (c.avoid) parts.push(`# 넘지 않는 선\n${c.avoid}`);
+    if (c.extra) parts.push(`# ${me}의 부탁\n${c.extra}`);
     const o = who('official'), s = who('secret'), m = who('mine');
     parts.push(`# SNS\n- 공개 계정 ${o.display}(${o.handle}): ${state.cfg.tone.official || '누구나 보는 곳. 단정하고 공식적인 말투. 근황·일정·감사 인사. 사생활과 연애는 드러내지 않는다.'}\n` +
       `- 비밀 계정 ${s.display}(${s.handle}): ${state.cfg.tone.secret || `가까운 사람만 보는 곳. 꾸밈없는 혼잣말, 투정, 속마음, ${me} 생각. 짧고 즉흥적.`}\n` +
       `- ${me}의 계정 ${m.display}(${m.handle}). 두 계정 모두 서로 팔로우하는 사이.\n- ${me}와는 ${state.cfg.dmWith === 'official' ? '공개' : '비밀'} 계정으로 DM을 주고받는다.`);
-    if (state.notes.text) parts.push(`# 지금까지 ${me}에 대해 기억하는 것\n${state.notes.text}`);
+    if (state.notes.text) parts.push(`# 메모장 (${me}에 대해 적어 둔 것)\n${state.notes.text}`);
     const now = new Date();
     parts.push(`# 지금\n${dayName(now.getTime())} ${clock(now.getTime())}`);
     return parts.join('\n\n');
   }
   function dmTranscript(n = 30) {
-    const me = state.cfg.me.name || '나', cn = state.cfg.char.name || '캐릭터';
+    const me = state.cfg.me.name || '나', cn = state.cfg.char.name || '그 사람';
     return state.dms.slice(-n).map((d) => `${d.who === 'user' ? me : cn}: ${d.image ? '(사진) ' : ''}${d.body || ''}`).join('\n') || '(아직 없음)';
   }
   function feedDigest(n = 10) {
@@ -512,7 +512,7 @@
       const text = await gen({
         system: '너는 두 사람의 대화를 읽고 핵심만 짧게 정리하는 기록 담당이다.',
         turns: [{ role: 'user', parts: [{ text: `[이전 메모]\n${state.notes.text || '(없음)'}\n\n[새 대화]\n${dmTranscript(Math.min(80, n - (state.notes.count || 0) + 5))}\n\n` +
-          `${state.cfg.char.name || '캐릭터'} 입장에서 ${me}에 대해 기억해 둘 것을 500자 안쪽 목록으로 다시 정리해 줘. 새로 알게 된 사실, 약속과 날짜, 감정 변화, 둘 사이의 중요한 일 위주. 대화에 없는 건 쓰지 마.` }] }],
+          `${state.cfg.char.name || '그 사람'} 입장에서 ${me}에 대해 기억해 둘 것을 500자 안쪽 목록으로 다시 정리해 줘. 새로 알게 된 사실, 약속과 날짜, 감정 변화, 둘 사이의 중요한 일 위주. 대화에 없는 건 쓰지 마.` }] }],
         temp: 0.3,
       });
       state.notes = { text: text.trim(), count: n, at: Date.now() };
@@ -525,18 +525,23 @@
   let draft = null;
   const FIELD = (path, label, kind = 'text', hint = '', ph = '') => ({ path, label, kind, hint, ph });
   const GROUPS = [
-    ['캐릭터', [
-      FIELD('char.name', '캐릭터 이름'), FIELD('me.name', '캐릭터가 부르는 내 이름'),
-      FIELD('char.persona', '캐릭터 설정', 'long', '성격, 배경, 관계, 말버릇 등. 길어도 괜찮아요.'),
-      FIELD('char.aboutMe', '캐릭터가 아는 나', 'area', '(선택)'),
-      FIELD('char.voice', '말투 예시', 'area', '(선택) 실제로 할 법한 말 몇 줄'),
-      FIELD('char.avoid', '절대 하지 않는 것', 'area', '(선택)'),
-      FIELD('char.extra', '추가 지시', 'area', '(선택) 예: 반말만 써 / 스페인어 호칭은 가끔만'),
+    ['그 사람', [
+      FIELD('char.name', '이름'),
+      FIELD('char.persona', '어떤 사람인지', 'long', '성격, 살아온 이야기, 지금 하는 일, 우리 둘의 사이까지 자유롭게 적어 주세요. 길수록 그 사람다워져요.'),
+      FIELD('char.voice', '말하는 방식', 'area', '(선택) 자주 쓰는 표현이나 실제로 할 법한 대사 몇 줄'),
+      FIELD('char.avoid', '이것만은 안 돼', 'area', '(선택) 그 사람이 절대 하지 않을 말이나 행동'),
     ]],
-    ['SNS 분위기', [
-      FIELD('dmWith', 'DM 하는 계정', 'acct'),
-      FIELD('tone.official', '공계 글 느낌', 'area', '비워 두면: 단정하고 공식적인 말투, 사생활은 숨김'),
-      FIELD('tone.secret', '비계 글 느낌', 'area', '비워 두면: 꾸밈없는 혼잣말과 속마음'),
+    ['나', [
+      FIELD('me.name', '나를 부르는 호칭', 'text', '이름이나 애칭'),
+      FIELD('char.aboutMe', '나에 대해 알려 주기', 'area', '(선택) 그 사람이 알고 있었으면 하는 내 이야기'),
+    ]],
+    ['SNS', [
+      FIELD('dmWith', 'DM을 주고받는 계정', 'acct'),
+      FIELD('tone.official', '공계는 이런 분위기로', 'area', '비워 두면: 반듯하고 공식적인 말투, 사생활은 숨김'),
+      FIELD('tone.secret', '비계는 이런 분위기로', 'area', '비워 두면: 꾸밈없는 혼잣말과 속마음'),
+    ], true],
+    ['그 밖의 부탁', [
+      FIELD('char.extra', '그 사람에게 따로 부탁할 것', 'area', '(선택) 예: 존댓말로 해 줘 / 답장은 짧게'),
     ]],
   ];
   const getP = (o, p) => p.split('.').reduce((a, k) => a?.[k], o);
@@ -559,19 +564,19 @@
   function drawSettings() {
     draft = JSON.parse(JSON.stringify(state.cfg));
     const ai = draft.ai, box = q('#setBox');
-    box.innerHTML = GROUPS.map(([title, fs], gi) => `<section><h3>${title}</h3>${fs.map(fieldHTML).join('')}${gi === 1 ? ACC.map(acctHTML).join('') : ''}</section>`).join('') +
+    box.innerHTML = GROUPS.map(([title, fs, withAcc]) => `<section><h3>${title}</h3>${fs.map(fieldHTML).join('')}${withAcc ? ACC.map(acctHTML).join('') : ''}</section>`).join('') +
       `<section><h3>AI 연결</h3>
-        <div class="fld"><label>Gemini API 키</label><div class="hint">aistudio.google.com 에서 받은 키. 이 기기에만 저장돼요. 한도가 차면 다음 키를 써요.</div>
+        <div class="fld"><label>Gemini API 키</label><div class="hint">aistudio.google.com 에서 받은 키는 이 폰에만 보관돼요. 키를 여러 개 넣으면 하나가 막혔을 때 다음 키로 넘어가요.</div>
           ${[0, 1, 2].map((i) => `<input class="inp mono" type="password" data-key="${i}" value="${h(ai.keys[i] || '')}" placeholder="${i ? `예비 키 ${i} (선택)` : '키 붙여 넣기'}" autocomplete="off">`).join('')}
           <button class="btn soft full" id="loadModels">연결 확인 · 모델 불러오기</button></div>
-        <div class="fld"><label>주로 쓸 모델</label><select class="inp" id="mMain" data-p="ai.model">${modelOpts(ai.model)}</select></div>
-        <div class="fld"><label>예비 모델</label><div class="hint">주 모델이 바쁘거나 한도가 찼을 때</div><select class="inp" id="mBack" data-p="ai.backup"><option value="">(없음)</option>${modelOpts(ai.backup, true)}</select></div>
-        <div class="fld"><label>창의성 <span id="crv">${Number(ai.creativity).toFixed(1)}</span></label><input type="range" min="0" max="2" step="0.1" data-p="ai.creativity" value="${ai.creativity}"></div>
-        <div class="fld"><label>DM 한 번에 최대 메시지 수</label><input class="inp" type="number" min="1" max="8" data-p="ai.maxMsgs" value="${ai.maxMsgs}"></div>
+        <div class="fld"><label>기본 모델</label><select class="inp" id="mMain" data-p="ai.model">${modelOpts(ai.model)}</select></div>
+        <div class="fld"><label>대신 쓸 모델</label><div class="hint">기본 모델이 바쁘거나 막혔을 때</div><select class="inp" id="mBack" data-p="ai.backup"><option value="">(없음)</option>${modelOpts(ai.backup, true)}</select></div>
+        <div class="fld"><label>자유로움 <span id="crv">${Number(ai.creativity).toFixed(1)}</span></label><input type="range" min="0" max="2" step="0.1" data-p="ai.creativity" value="${ai.creativity}"></div>
+        <div class="fld"><label>DM 답장을 몇 개까지 나눠 보낼지</label><input class="inp" type="number" min="1" max="8" data-p="ai.maxMsgs" value="${ai.maxMsgs}"></div>
       </section>
-      <section><h3>기억 메모</h3><div class="hint">DM이 30개 쌓일 때마다 캐릭터가 나에 대해 정리해요. 직접 고쳐도 돼요.</div>
-        <textarea class="inp tall" id="notes" placeholder="아직 메모가 없어요">${h(state.notes.text)}</textarea>
-        <div class="row2"><button class="btn soft" id="noteSave">메모 저장</button><button class="btn soft" id="noteRedo">지금 다시 정리</button></div></section>
+      <section><h3>그 사람의 메모장</h3><div class="hint">DM이 30개 쌓일 때마다 그 사람이 나에 대해 알게 된 걸 적어 둬요. 직접 고쳐도 돼요.</div>
+        <textarea class="inp tall" id="notes" placeholder="아직 비어 있어요">${h(state.notes.text)}</textarea>
+        <div class="row2"><button class="btn soft" id="noteSave">메모장 저장</button><button class="btn soft" id="noteRedo">지금 새로 적기</button></div></section>
       <section><h3>데이터</h3><div class="hint">모든 대화와 글은 이 기기에만 있어요. 앱 아이콘을 지우거나 폰을 바꾸기 전에 꼭 백업하세요.</div>
         <div class="row2"><button class="btn soft" id="bkOut">백업 파일 저장</button><label class="btn soft">백업 불러오기<input type="file" id="bkIn" accept="application/json,.json" hidden></label></div>
         <button class="btn soft full redtxt" id="wipe">대화·글 모두 지우기</button></section>`;
@@ -662,12 +667,12 @@
   function welcome() {
     q('#hello').hidden = false; q('#app').hidden = true;
     const w = q('#hello');
-    w.innerHTML = `<div class="hi"><div class="logo">@</div><h1>타임라인</h1><p class="hd">캐릭터의 공계와 비계, 그리고 DM.</p>
+    w.innerHTML = `<div class="hi"><div class="logo">@</div><h1>타임라인</h1><p class="hd">그 사람의 공계와 비계, 그리고 둘만의 DM.</p>
       <div class="fld"><label>Gemini API 키</label><div class="hint">aistudio.google.com → API 키 만들기 (새 프로젝트로). 이 기기에만 저장돼요.</div><input class="inp mono" id="hk" type="password" autocomplete="off" placeholder="키 붙여 넣기"></div>
-      <div class="fld"><label>캐릭터 이름</label><input class="inp" id="hc"></div>
-      <div class="fld"><label>캐릭터가 부르는 내 이름</label><input class="inp" id="hm"></div>
+      <div class="fld"><label>그 사람의 이름</label><input class="inp" id="hc"></div>
+      <div class="fld"><label>나를 부르는 호칭</label><input class="inp" id="hm"></div>
       <button class="btn blue full" id="hgo">시작하기</button>
-      <p class="hint" style="margin-top:14px">캐릭터 설정, 계정 아이디·프사는 시작한 뒤 설정에서 넣어요.</p></div>`;
+      <p class="hint" style="margin-top:14px">어떤 사람인지, 계정 아이디와 프사는 시작한 뒤 설정에서 채워요.</p></div>`;
     q('#hgo').onclick = async function () {
       const k = q('#hk').value.trim(), c = q('#hc').value.trim(), m = q('#hm').value.trim();
       if (!k || !c || !m) return say('세 칸을 모두 채워 주세요');
@@ -680,7 +685,7 @@
         await persist('cfg');
         q('#hello').hidden = true; q('#app').hidden = false;
         q('#meFace').innerHTML = face('mine', 'sm');
-        say('준비됐어요! 설정에서 캐릭터 설정을 넣어 주세요', 3500);
+        say('준비됐어요! 설정에서 그 사람에 대해 알려 주세요', 3500);
         goTab('set');
       } catch (e) { this.disabled = false; say(e.message, 3500); }
     };
