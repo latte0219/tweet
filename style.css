@@ -163,3 +163,7 @@ input[type=range] { width: 100%; }
 .hi > .hd { margin: 0 0 26px; }
 .ctop { display: flex; align-items: center; justify-content: flex-end; gap: 12px; padding: 10px 16px 0; }
 .ctop .cnt { padding: 0; }
+.qt { border: 1px solid var(--rule); border-radius: 16px; padding: 10px 12px; margin: 8px 0 2px; }
+.qt .twh { gap: 6px; font-size: 14px; }
+.qtt { margin-top: 4px; font-size: 14.5px; line-height: 1.45; white-space: pre-wrap; word-break: break-word; }
+.face.xs { width: 20px; height: 20px; font-size: 10px; }

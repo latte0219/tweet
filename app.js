@@ -219,7 +219,7 @@
     return state.dms.slice(-n).map((d) => `${d.who === 'user' ? me : cn}: ${d.image ? '(사진) ' : ''}${d.body || ''}`).join('\n') || '(아직 없음)';
   }
   function feedDigest(n = 10) {
-    return state.feed.slice(-n).map((p) => `${who(p.by).display}[${ACC_LABEL[p.by]}] ${since(p.ts)} 전: ${p.body}` +
+    return state.feed.slice(-n).map((p) => `${who(p.by).display}[${ACC_LABEL[p.by]}] ${since(p.ts)} 전: ${p.body}${p.quote ? ` (인용: ${p.quote.name} "${p.quote.text}")` : ''}` +
       (p.comments || []).slice(-3).map((c) => `\n   └ ${who(c.by, c).display}[${ACC_LABEL[c.by]}]: ${c.body}`).join('')).join('\n') || '(아직 없음)';
   }
 
@@ -243,12 +243,16 @@
   // ───────────────────────────────── 홈 타임라인
   let view = 'all', making = false;
   qa('#tabsTop button').forEach((b) => (b.onclick = () => { view = b.dataset.v; qa('#tabsTop button').forEach((x) => x.classList.toggle('on', x === b)); drawFeed(true); }));
+  function quoteBox(qt) {
+    if (!qt || !qt.text) return '';
+    return `<div class="qt"><div class="twh">${face('fan', 'xs', qt)}<b>${h(qt.name)}</b><span class="hd">${h(qt.handle)}</span></div><div class="qtt">${rich(qt.text)}</div></div>`;
+  }
   function card(p, inThread) {
     const likes = (p.likeCount || 0) + (p.iLiked ? 1 : 0);
     return `<article class="tw" data-id="${p.id}">
       ${p.by === 'fan' ? `<span class="fbtn">${face('fan', '', p)}</span>` : `<button class="fbtn" data-acc="${p.by}">${face(p.by)}</button>`}
       <div class="twb"><div class="twh">${nameLine(p.by, p)}<span class="hd">${h(who(p.by, p).handle)}</span><span class="hd">· ${since(p.ts)}</span><button class="dots" data-dots="${p.id}">···</button></div>
-      <div class="twt">${rich(p.body)}</div>
+      <div class="twt">${rich(p.body)}</div>${quoteBox(p.quote)}
       ${inThread ? '' : `<div class="twa"><button data-open="${p.id}">${ICO_C}<span>${(p.comments || []).length || ''}</span></button>
         <button data-heart="${p.id}" class="${p.iLiked ? 'red' : ''}">${ICO_H}<span>${short(likes)}</span></button></div>
         ${p.by === 'mine' && p.charLiked ? `<div class="byline">${ICO_H}${h(who(state.cfg.dmWith).display)}님이 마음에 들어 합니다</div>` : ''}`}</div></article>`;
@@ -315,14 +319,16 @@
           `- DM에서 느낀 감정과 요즘 일상이 자연스럽게 묻어나게. 이미 올린 글과 겹치지 않게.\n` +
           `- 공개 계정에는 ${me}와의 사적인 대화나 관계를 절대 드러내지 마.\n` +
           `- 각 글 280자 이내. 공개 계정 글의 likes 는 팬 반응을 생각한 숫자, 비밀 계정은 0~5.\n` +
-          `- 공개 계정 글에는 그 글을 본 여러 사람(팬, 동료, 지나가던 사람 등)이 단 댓글 replies 를 2~4개 함께 만들어. 사람마다 말투를 다르게, name 은 그럴듯한 SNS 닉네임, handle 은 @로 시작하는 영어 아이디. 비밀 계정 글에는 replies 를 비워 둬.` }] }],
-        schema: { type: 'OBJECT', properties: { posts: { type: 'ARRAY', items: { type: 'OBJECT', properties: { account: { type: 'STRING', enum: kinds }, text: { type: 'STRING' }, likes: { type: 'INTEGER' }, replies: { type: 'ARRAY', items: { type: 'OBJECT', properties: { name: { type: 'STRING' }, handle: { type: 'STRING' }, text: { type: 'STRING' } }, required: ['name', 'text'] } } }, required: ['account', 'text'] } } }, required: ['posts'] },
+          `- 공개 계정 글에는 그 글을 본 여러 사람(팬, 동료, 지나가던 사람 등)이 단 댓글 replies 를 2~4개 함께 만들어. 사람마다 말투를 다르게, name 은 그럴듯한 SNS 닉네임, handle 은 @로 시작하는 영어 아이디. 비밀 계정 글에는 replies 를 비워 둬.\n` +
+          `- 가끔(글 서너 개에 하나 정도)은 다른 사람이 쓴 공감되는 글을 인용해서 한마디 얹는 '인용 글'로 써도 좋아. 그때 quote 에 원글(name·handle·text)을 넣고, text 에는 네 코멘트만. 원글은 일상 공감, 짤 같은 한 줄, 요즘 화제처럼 그럴듯하게. 인용이 아니면 quote 는 비워 둬.` }] }],
+        schema: { type: 'OBJECT', properties: { posts: { type: 'ARRAY', items: { type: 'OBJECT', properties: { account: { type: 'STRING', enum: kinds }, text: { type: 'STRING' }, likes: { type: 'INTEGER' }, quote: { type: 'OBJECT', properties: { name: { type: 'STRING' }, handle: { type: 'STRING' }, text: { type: 'STRING' } } }, replies: { type: 'ARRAY', items: { type: 'OBJECT', properties: { name: { type: 'STRING' }, handle: { type: 'STRING' }, text: { type: 'STRING' } }, required: ['name', 'text'] } } }, required: ['account', 'text'] } } }, required: ['posts'] },
       });
       const now = Date.now(), list = (res.posts || []).filter((p) => p.text && kinds.includes(p.account));
       list.forEach((p, i) => {
         const ts = now - (list.length - 1 - i) * 5 * 60000;
         const fans = p.account === 'official' ? (p.replies || []).filter((r) => r && r.text).slice(0, 5) : [];
-        state.feed.push({ id: newId(), by: p.account, body: String(p.text).trim().slice(0, 600), ts, likeCount: Math.max(0, p.likes | 0),
+        const qt = p.quote && String(p.quote.text || '').trim() ? { name: String(p.quote.name || '익명').slice(0, 30), handle: (String(p.quote.handle || '').trim().replace(/^@*/, '@') || '@user').slice(0, 30), text: String(p.quote.text).trim().slice(0, 400) } : null;
+        state.feed.push({ id: newId(), by: p.account, body: String(p.text).trim().slice(0, 600), ts, likeCount: Math.max(0, p.likes | 0), ...(qt ? { quote: qt } : {}),
           comments: fans.map((r, k) => ({ id: newId(), by: 'fan', name: String(r.name || '익명').slice(0, 30), handle: (String(r.handle || '').trim().replace(/^@*/, '@') || '@user').slice(0, 30), body: String(r.text).trim().slice(0, 300), ts: Math.min(Date.now(), ts + (k + 1) * 40000) })) });
       });
       await persist('feed');
@@ -340,7 +346,7 @@
       if (!p) { body.innerHTML = '<div class="none">지워진 게시물이에요</div>'; return; }
       const likes = (p.likeCount || 0) + (p.iLiked ? 1 : 0);
       body.innerHTML = `<div class="tw focus" data-id="${p.id}"><div class="fhead"><button data-acc="${p.by}">${face(p.by)}</button><div><div class="twh">${nameLine(p.by)}</div><div class="hd">${h(who(p.by).handle)}</div></div><button class="dots" data-dots="${p.id}">···</button></div>
-        <div class="ftext">${rich(p.body)}</div><div class="fwhen">${fullStamp(p.ts)}</div>
+        <div class="ftext">${rich(p.body)}</div>${quoteBox(p.quote)}<div class="fwhen">${fullStamp(p.ts)}</div>
         <div class="twa wide"><span>${ICO_C}<span>${(p.comments || []).length || ''}</span></span><button data-heart="${p.id}" class="${p.iLiked ? 'red' : ''}">${ICO_H}<span>${short(likes)}</span></button></div>
         ${p.by === 'mine' && p.charLiked ? `<div class="byline">${ICO_H}${h(who(state.cfg.dmWith).display)}님이 마음에 들어 합니다</div>` : ''}</div>` +
         (p.comments || []).map((c) => card({ id: c.id, by: c.by, body: c.body, ts: c.ts, name: c.name, handle: c.handle }, true).replace('<article class="tw"', `<article class="tw" data-parent="${p.id}"`)).join('') +
