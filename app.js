@@ -209,6 +209,7 @@
       `- 비밀 계정 ${s.display}(${s.handle}): ${state.cfg.tone.secret || `가까운 사람만 보는 곳. 꾸밈없는 혼잣말, 투정, 속마음, ${me} 생각. 짧고 즉흥적.`}\n` +
       `- ${me}의 계정 ${m.display}(${m.handle}). 두 계정 모두 서로 팔로우하는 사이.\n- ${me}와는 ${state.cfg.dmWith === 'official' ? '공개' : '비밀'} 계정으로 DM을 주고받는다.`);
     if (state.notes.text) parts.push(`# 메모장 (${me}에 대해 적어 둔 것)\n${state.notes.text}`);
+    if (c.voice || c.extra || c.persona) parts.push(`# 꼭 지킬 것\n- 위 설정에 적힌 말버릇, 호칭, 섞어 쓰는 외국어 표현 같은 특징을 DM·글·댓글 어디서든 살려서 써. 설정에서 '자주' 쓴다고 한 건 실제로 자주 써.\n- 지금까지의 대화 말투가 설정과 다르면 설정을 따른다.` + (c.extra ? `\n- ${me}의 부탁은 반드시 지킨다.` : ''));
     const now = new Date();
     parts.push(`# 지금\n${dayName(now.getTime())} ${clock(now.getTime())}`);
     return parts.join('\n\n');
