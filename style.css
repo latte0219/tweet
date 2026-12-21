@@ -1,5 +1,5 @@
 :root {
-  --bg: #fff; --fg: #0f1419; --mute: #536471; --rule: #eff3f4; --tint: #f7f9f9; --blue: #1d9bf0; --pink: #f91880;
+  --bg: #fff; --fg: #0f1419; --mute: #536471; --rule: #eff3f4; --tint: #f7f9f9; --blue: #f0679a; --pink: #e0245e;
   --top: env(safe-area-inset-top); --bot: env(safe-area-inset-bottom);
   font-family: -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Pretendard", "Noto Sans KR", sans-serif;
   color-scheme: light dark;
@@ -90,9 +90,9 @@ a { color: var(--blue); text-decoration: none; }
 .cnt { text-align: right; padding: 0 16px; color: var(--mute); font-size: 13px; }
 .foot1 { padding: 10px 16px calc(var(--bot) + 10px); border-top: 1px solid var(--rule); }
 
-.cover { height: 110px; background: linear-gradient(135deg, #1d9bf0, #7856ff); }
+.cover { height: 110px; background: linear-gradient(135deg, #f7a8c8, #f0679a 55%, #c86dd7); }
 .cover.c-secret { background: linear-gradient(135deg, #536471, #15202b); }
-.cover.c-mine { background: linear-gradient(135deg, #f7a8c2, #ffd6a5); }
+.cover.c-mine { background: linear-gradient(135deg, #ffd6e4, #ffc2a8); }
 .pinfo { padding: 0 16px 12px; border-bottom: 1px solid var(--rule); }
 .pinfo h2 { display: flex; align-items: center; gap: 5px; font-size: 20px; margin: 8px 0 0; }
 .bio { margin: 10px 0 8px; line-height: 1.45; white-space: pre-wrap; }
