@@ -255,10 +255,11 @@
   function drawFeed(top) {
     const box = q('#feed'), y = top ? 0 : box.scrollTop;
     const list = state.feed.filter((p) => view === 'all' || p.by === view).slice().reverse();
-    box.innerHTML = `<div class="genbar"><button id="gen" class="btn blue" ${making ? 'disabled' : ''}>${making ? '새 글 쓰는 중…' : '✨ 새 글 불러오기'}</button></div>` +
+    const genLabel = { all: '✨ 새 글 불러오기', official: '✨ 공계 새 글 불러오기', secret: '✨ 비계 새 글 불러오기' }[view];
+    box.innerHTML = (genLabel ? `<div class="genbar"><button id="gen" class="btn blue" ${making ? 'disabled' : ''}>${making ? '새 글 쓰는 중…' : genLabel}</button></div>` : '') +
       (list.length ? list.map((p) => card(p)).join('') : `<div class="none">${view === 'mine' ? '아직 내가 쓴 글이 없어요.<br>＋ 버튼으로 첫 글을 써 보세요.' : '아직 글이 없어요.<br>위의 버튼을 눌러 보세요.'}</div>`);
     box.scrollTop = y;
-    q('#gen').onclick = makePosts;
+    if (q('#gen')) q('#gen').onclick = () => makePosts(view);
     wireCards(box);
   }
   function wireCards(root) {
@@ -289,7 +290,7 @@
     ]);
   }
 
-  async function makePosts() {
+  async function makePosts(only = 'all') {
     if (making) return;
     making = true; refresh();
     try {
@@ -298,14 +299,16 @@
         system: sheetOf(),
         turns: [{ role: 'user', parts: [{ text:
           `[최근 ${me}와 나눈 DM]\n${dmTranscript(40)}\n\n[지금까지 올라온 글]\n${feedDigest(12)}\n\n` +
-          `지금 SNS에 새로 올릴 글을 정해 줘. 공개 계정 0~1개, 비밀 계정 1~3개.\n` +
+          (only === 'official' ? `지금 공개 계정에만 새로 올릴 글을 1~2개 정해 줘. 비밀 계정 글은 만들지 마.\n`
+            : only === 'secret' ? `지금 비밀 계정에만 새로 올릴 글을 1~3개 정해 줘. 공개 계정 글은 만들지 마.\n`
+            : `지금 SNS에 새로 올릴 글을 정해 줘. 공개 계정 0~1개, 비밀 계정 1~3개.\n`) +
           `- DM에서 느낀 감정과 요즘 일상이 자연스럽게 묻어나게. 이미 올린 글과 겹치지 않게.\n` +
           `- 공개 계정에는 ${me}와의 사적인 대화나 관계를 절대 드러내지 마.\n` +
           `- 각 글 280자 이내. 공개 계정 글의 likes 는 팬 반응을 생각한 숫자, 비밀 계정은 0~5.\n` +
           `- 공개 계정 글에는 그 글을 본 여러 사람(팬, 동료, 지나가던 사람 등)이 단 댓글 replies 를 2~4개 함께 만들어. 사람마다 말투를 다르게, name 은 그럴듯한 SNS 닉네임, handle 은 @로 시작하는 영어 아이디. 비밀 계정 글에는 replies 를 비워 둬.` }] }],
-        schema: { type: 'OBJECT', properties: { posts: { type: 'ARRAY', items: { type: 'OBJECT', properties: { account: { type: 'STRING', enum: ['official', 'secret'] }, text: { type: 'STRING' }, likes: { type: 'INTEGER' }, replies: { type: 'ARRAY', items: { type: 'OBJECT', properties: { name: { type: 'STRING' }, handle: { type: 'STRING' }, text: { type: 'STRING' } }, required: ['name', 'text'] } } }, required: ['account', 'text'] } } }, required: ['posts'] },
+        schema: { type: 'OBJECT', properties: { posts: { type: 'ARRAY', items: { type: 'OBJECT', properties: { account: { type: 'STRING', enum: only === 'all' ? ['official', 'secret'] : [only] }, text: { type: 'STRING' }, likes: { type: 'INTEGER' }, replies: { type: 'ARRAY', items: { type: 'OBJECT', properties: { name: { type: 'STRING' }, handle: { type: 'STRING' }, text: { type: 'STRING' } }, required: ['name', 'text'] } } }, required: ['account', 'text'] } } }, required: ['posts'] },
       });
-      const now = Date.now(), list = (res.posts || []).filter((p) => p.text && (p.account === 'official' || p.account === 'secret'));
+      const now = Date.now(), list = (res.posts || []).filter((p) => p.text && (only === 'all' ? (p.account === 'official' || p.account === 'secret') : p.account === only));
       list.forEach((p, i) => {
         const ts = now - (list.length - 1 - i) * 5 * 60000;
         const fans = p.account === 'official' ? (p.replies || []).filter((r) => r && r.text).slice(0, 5) : [];
