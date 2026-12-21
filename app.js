@@ -826,6 +826,21 @@
     };
   }
 
+  // 새 버전이 올라왔으면 알아서 새로 불러오기 (아이폰 홈 화면 앱이 옛 화면을 붙잡고 있을 때)
+  async function checkUpdate() {
+    try {
+      const mine = (document.querySelector('script[src*="app.js"]')?.getAttribute('src') || '').split('v=')[1] || '';
+      const r = await fetch('index.html?check=' + Date.now(), { cache: 'no-store' });
+      const live = ((await r.text()).match(/app\.js\?v=(\d+)/) || [])[1] || '';
+      if (live && mine && live !== mine && !call.id && !making && !replying) {
+        try { if (sessionStorage.getItem('tl-reloaded') === live) return; sessionStorage.setItem('tl-reloaded', live); } catch {}
+        location.replace(location.pathname + '?v=' + live);
+      }
+    } catch {}
+  }
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') checkUpdate(); });
+  setTimeout(checkUpdate, 1500);
+
   (async () => {
     try { await navigator.storage?.persist?.(); } catch {}
     await loadState();
