@@ -290,8 +290,16 @@
     ]);
   }
 
+  // 전체 탭: 공계 글은 2~3번 누를 때 한 번꼴 (2번째엔 반반, 3번째엔 꼭)
+  function officialTurn() {
+    let gap = 0; try { gap = Number(localStorage.getItem('tl-pubgap')) || 0; } catch {}
+    return gap >= 2 || (gap === 1 && Math.random() < 0.5);
+  }
+  function noteOfficial(posted) { try { localStorage.setItem('tl-pubgap', posted ? '0' : String((Number(localStorage.getItem('tl-pubgap')) || 0) + 1)); } catch {} }
   async function makePosts(only = 'all') {
     if (making) return;
+    const withPub = only === 'all' && officialTurn();
+    const kinds = only === 'all' ? (withPub ? ['official', 'secret'] : ['secret']) : [only];
     making = true; refresh();
     try {
       const me = state.cfg.me.name || '나';
@@ -301,14 +309,15 @@
           `[최근 ${me}와 나눈 DM]\n${dmTranscript(40)}\n\n[지금까지 올라온 글]\n${feedDigest(12)}\n\n` +
           (only === 'official' ? `지금 공개 계정에만 새로 올릴 글을 1~2개 정해 줘. 비밀 계정 글은 만들지 마.\n`
             : only === 'secret' ? `지금 비밀 계정에만 새로 올릴 글을 1~3개 정해 줘. 공개 계정 글은 만들지 마.\n`
-            : `지금 SNS에 새로 올릴 글을 정해 줘. 공개 계정 0~1개, 비밀 계정 1~3개.\n`) +
+            : withPub ? `지금 SNS에 새로 올릴 글을 정해 줘. 공개 계정 1개, 비밀 계정 1~2개.\n`
+            : `지금 비밀 계정에 새로 올릴 글을 1~3개 정해 줘. 이번엔 공개 계정 글은 만들지 마.\n`) +
           `- DM에서 느낀 감정과 요즘 일상이 자연스럽게 묻어나게. 이미 올린 글과 겹치지 않게.\n` +
           `- 공개 계정에는 ${me}와의 사적인 대화나 관계를 절대 드러내지 마.\n` +
           `- 각 글 280자 이내. 공개 계정 글의 likes 는 팬 반응을 생각한 숫자, 비밀 계정은 0~5.\n` +
           `- 공개 계정 글에는 그 글을 본 여러 사람(팬, 동료, 지나가던 사람 등)이 단 댓글 replies 를 2~4개 함께 만들어. 사람마다 말투를 다르게, name 은 그럴듯한 SNS 닉네임, handle 은 @로 시작하는 영어 아이디. 비밀 계정 글에는 replies 를 비워 둬.` }] }],
-        schema: { type: 'OBJECT', properties: { posts: { type: 'ARRAY', items: { type: 'OBJECT', properties: { account: { type: 'STRING', enum: only === 'all' ? ['official', 'secret'] : [only] }, text: { type: 'STRING' }, likes: { type: 'INTEGER' }, replies: { type: 'ARRAY', items: { type: 'OBJECT', properties: { name: { type: 'STRING' }, handle: { type: 'STRING' }, text: { type: 'STRING' } }, required: ['name', 'text'] } } }, required: ['account', 'text'] } } }, required: ['posts'] },
+        schema: { type: 'OBJECT', properties: { posts: { type: 'ARRAY', items: { type: 'OBJECT', properties: { account: { type: 'STRING', enum: kinds }, text: { type: 'STRING' }, likes: { type: 'INTEGER' }, replies: { type: 'ARRAY', items: { type: 'OBJECT', properties: { name: { type: 'STRING' }, handle: { type: 'STRING' }, text: { type: 'STRING' } }, required: ['name', 'text'] } } }, required: ['account', 'text'] } } }, required: ['posts'] },
       });
-      const now = Date.now(), list = (res.posts || []).filter((p) => p.text && (only === 'all' ? (p.account === 'official' || p.account === 'secret') : p.account === only));
+      const now = Date.now(), list = (res.posts || []).filter((p) => p.text && kinds.includes(p.account));
       list.forEach((p, i) => {
         const ts = now - (list.length - 1 - i) * 5 * 60000;
         const fans = p.account === 'official' ? (p.replies || []).filter((r) => r && r.text).slice(0, 5) : [];
@@ -316,6 +325,7 @@
           comments: fans.map((r, k) => ({ id: newId(), by: 'fan', name: String(r.name || '익명').slice(0, 30), handle: (String(r.handle || '').trim().replace(/^@*/, '@') || '@user').slice(0, 30), body: String(r.text).trim().slice(0, 300), ts: Math.min(Date.now(), ts + (k + 1) * 40000) })) });
       });
       await persist('feed');
+      if (only === 'all') noteOfficial(list.some((p) => p.account === 'official'));
       say(list.length ? '새 글이 올라왔어요' : '이번엔 올릴 글이 없대요');
     } catch (e) { say(e.message, 3500); }
     making = false; refresh(true);
