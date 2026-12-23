@@ -369,36 +369,94 @@ input[type=range] { width: 100%; }
 .lrow .hd { width: 44px; flex: none; font-variant-numeric: tabular-nums; }
 .lcard.me { margin-top: 10px; border-top: 8px solid var(--tint); }
 
-/* 브라우저 */
-.wtop { padding: 12px 16px 6px; border-bottom: 8px solid var(--tint); }
-.wacct { display: flex; align-items: center; gap: 8px; font-size: 13.5px; color: var(--mute); }
-.wacct b { color: var(--fg); }
-.wsearch { margin: 12px 0 8px; padding: 11px 14px; border-radius: 24px; background: var(--tint); border: 1px solid var(--rule); color: var(--mute); font-size: 15px; }
-.wday { font-size: 13px; font-weight: 700; color: var(--mute); padding: 16px 16px 6px; }
-.wrow { display: flex; align-items: center; gap: 12px; padding: 10px 16px; border-bottom: 1px solid var(--rule); }
-.wic { width: 32px; height: 32px; flex: none; border-radius: 50%; background: var(--tint); display: flex; align-items: center; justify-content: center; font-size: 15px; }
-.wb { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
-.wb b { font-weight: 500; font-size: 15px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.wb .hd { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; }
-
-/* 동영상 */
-.vacct { display: flex; align-items: center; gap: 4px; padding: 12px 16px 4px; font-size: 13px; color: var(--mute); }
-.vacct span:last-child { margin-left: 6px; }
-.vchips { display: flex; gap: 8px; padding: 10px 16px; overflow-x: auto; }
-.vchips button { flex: none; padding: 7px 13px; border-radius: 9px; background: var(--tint); border: 1px solid var(--rule); font-size: 13.5px; font-weight: 600; white-space: nowrap; }
-.vchips button.on { background: var(--fg); color: var(--bg); }
-.vrow { display: flex; gap: 12px; width: 100%; text-align: left; padding: 10px 16px; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
-.vthumb { width: 160px; flex: none; aspect-ratio: 16/9; border-radius: 10px; position: relative; overflow: hidden; display: flex; align-items: center; justify-content: center; }
-.vthumb em { font-style: normal; font-size: 38px; filter: drop-shadow(0 2px 6px rgba(0,0,0,.2)); }
-.vdur { position: absolute; right: 5px; bottom: 7px; background: rgba(0,0,0,.75); color: #fff; font-size: 11px; font-weight: 600; padding: 1px 4px; border-radius: 4px; }
-.vprog { position: absolute; left: 0; right: 0; bottom: 0; height: 3px; background: rgba(255,255,255,.4); }
-.vprog i { display: block; height: 100%; background: #ff2d55; }
-.vb { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
-.vb b { font-size: 14.5px; line-height: 1.35; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
-.vb .hd { font-size: 12.5px; }
+/* 공통: 브라우저 · 같이보기는 자체 헤더 */
+#mini.bare > .bar { display: none; }
+.face.md { width: 44px; height: 44px; font-size: 17px; }
+.face.yt { width: 36px; height: 36px; font-size: 14px; flex: none; }
+.vdur { position: absolute; right: 6px; bottom: 8px; background: rgba(0,0,0,.78); color: #fff; font-size: 11.5px; font-weight: 600; padding: 1px 5px; border-radius: 4px; }
+.vprog { position: absolute; left: 0; right: 0; bottom: 0; height: 3px; background: rgba(255,255,255,.45); }
+.vprog i { display: block; height: 100%; background: #f00; }
 .vwho { font-size: 12px; font-weight: 600; color: #6a3df0; } .vwho.user { color: #0a84ff; }
-.vplayer { aspect-ratio: 16/9; position: relative; display: flex; align-items: center; justify-content: center; }
-.vplayer em { font-style: normal; font-size: 80px; }
-.vplay { position: absolute; width: 64px; height: 64px; border-radius: 50%; background: rgba(0,0,0,.45); color: #fff; font-size: 26px; display: flex; align-items: center; justify-content: center; padding-left: 5px; }
-.vprog.big { height: 4px; }
-.vinfo { padding: 14px 16px 40px; } .vinfo h2 { font-size: 18px; margin: 0 0 4px; line-height: 1.35; }
+
+/* 브라우저 (크롬 느낌) */
+.cr-top { display: flex; align-items: center; gap: 10px; padding: 6px 14px 10px; }
+.cr-omni { flex: 1; display: flex; align-items: center; gap: 8px; height: 44px; padding: 0 14px; border-radius: 22px; background: #f1f3f4; color: #5f6368; font-size: 15px; }
+.cr-omni svg { width: 18px; height: 18px; flex: none; }
+.cr-acc .face { width: 30px; height: 30px; font-size: 12px; }
+.cr-head { display: flex; align-items: center; justify-content: space-between; padding: 6px 18px 2px; }
+.cr-head h1 { font-size: 26px; font-weight: 700; margin: 0; }
+.cr-reload { color: #1a73e8; font-weight: 600; font-size: 14.5px; }
+.cr-who { display: flex; align-items: center; gap: 8px; padding: 4px 18px 0; font-size: 13px; color: #5f6368; }
+.cr-who b { color: var(--fg); font-weight: 600; }
+.cr-find { margin: 12px 16px 4px; height: 38px; display: flex; align-items: center; padding: 0 14px; border-radius: 10px; background: #f1f3f4; color: #80868b; font-size: 15px; }
+.cr-day { font-size: 14px; font-weight: 600; color: #5f6368; padding: 18px 20px 8px; }
+.cr-card { margin: 0 14px; border-radius: 14px; background: #fff; border: 1px solid #e8eaed; overflow: hidden; }
+.cr-row { display: flex; align-items: center; gap: 13px; padding: 11px 14px; }
+.cr-row + .cr-row { border-top: 1px solid #f1f3f4; }
+.cr-fav { width: 30px; height: 30px; flex: none; border-radius: 8px; display: flex; align-items: center; justify-content: center; color: #fff; font-weight: 700; font-size: 14px; }
+.cr-fav.sr { background: #e8f0fe; color: #1a73e8; } .cr-fav.sr svg { width: 17px; height: 17px; }
+.cr-b { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+.cr-b b { font-weight: 500; font-size: 15px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cr-b span { font-size: 13px; color: #5f6368; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cr-t { font-size: 12.5px; color: #80868b; flex: none; }
+.cr-clear { color: #d93025; font-size: 15px; font-weight: 500; text-align: center; padding: 22px 0 30px; }
+.cr-bar { display: flex; justify-content: space-around; align-items: center; padding: 8px 0 calc(var(--bot) + 6px); border-top: 1px solid #e8eaed; background: var(--bg); font-size: 24px; color: #3c4043; }
+.cr-bar .off { color: #c4c7c5; } .cr-bar .plus { font-size: 26px; }
+.cr-bar .tabs { font-size: 12px; font-weight: 700; width: 22px; height: 22px; border: 2px solid currentColor; border-radius: 6px; display: flex; align-items: center; justify-content: center; }
+@media (prefers-color-scheme: dark) {
+  .cr-omni, .cr-find { background: #303134; color: #9aa0a6; }
+  .cr-card { background: #202124; border-color: #3c4043; } .cr-row + .cr-row { border-color: #3c4043; }
+  .cr-b span, .cr-who, .cr-day { color: #9aa0a6; } .cr-bar { color: #e8eaed; border-color: #3c4043; } .cr-reload { color: #8ab4f8; }
+}
+
+/* 같이보기 (유튜브 느낌) */
+.yt-top { display: flex; align-items: center; justify-content: space-between; padding: 4px 14px 6px; }
+.yt-logo { display: inline-flex; align-items: center; gap: 4px; font-size: 19px; font-weight: 800; letter-spacing: -.6px; }
+.yt-logo i { width: 30px; height: 21px; border-radius: 6px; background: #f00; display: flex; align-items: center; justify-content: center; }
+.yt-logo i svg { width: 18px; height: 18px; }
+.yt-ic { width: 36px; height: 36px; display: flex; align-items: center; justify-content: center; } .yt-ic svg { width: 23px; height: 23px; }
+.yt-chips { display: flex; gap: 8px; padding: 4px 14px 12px; overflow-x: auto; }
+.yt-chips button { flex: none; padding: 7px 12px; border-radius: 8px; background: rgba(0,0,0,.05); font-size: 14px; font-weight: 600; white-space: nowrap; }
+.yt-chips button.on { background: var(--fg); color: var(--bg); }
+.yt-card { display: block; width: 100%; text-align: left; margin-bottom: 18px; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+.yt-th { position: relative; display: flex; align-items: center; justify-content: center; aspect-ratio: 16/9; overflow: hidden; }
+.yt-card .yt-th em { font-style: normal; font-size: 64px; filter: drop-shadow(0 3px 8px rgba(0,0,0,.2)); }
+.yt-meta { display: flex; gap: 12px; padding: 11px 12px 0 14px; }
+.yt-ch { width: 36px; height: 36px; flex: none; border-radius: 50%; color: #fff; font-weight: 700; font-size: 14px; display: flex; align-items: center; justify-content: center; }
+.yt-tx { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
+.yt-tx b { font-size: 15px; font-weight: 600; line-height: 1.35; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.yt-tx > span:not(.vwho) { font-size: 12.5px; color: #606060; }
+.yt-dots { color: #606060; font-size: 17px; padding: 0 2px; }
+.yt-nav { display: flex; border-top: 1px solid rgba(0,0,0,.08); padding-bottom: var(--bot); background: var(--bg); }
+.yt-nav button { flex: 1; display: flex; flex-direction: column; align-items: center; gap: 3px; padding: 8px 0 6px; font-size: 10.5px; color: var(--fg); opacity: .65; }
+.yt-nav button.on { opacity: 1; font-weight: 700; }
+.yt-nav svg { width: 25px; height: 25px; } .yt-nav button:nth-child(2) svg { width: 36px; height: 36px; }
+.yt-nav .face.xs { width: 25px; height: 25px; }
+.yt-me { display: flex; align-items: center; gap: 14px; padding: 12px 16px 18px; }
+.yt-pair { display: flex; } .yt-pair .face + .face { margin-left: -14px; border: 2px solid var(--bg); }
+.yt-me b { display: block; font-size: 20px; font-weight: 700; } .yt-me span span, .yt-me div span { font-size: 13px; color: #606060; }
+.yt-sec { padding: 6px 16px 10px; font-size: 18px; }
+.yt-hrow { display: flex; gap: 10px; overflow-x: auto; padding: 0 16px 10px; }
+.yt-mini { flex: none; width: 150px; text-align: left; display: flex; flex-direction: column; gap: 4px; }
+.yt-mini .yt-th { border-radius: 10px; } .yt-mini .yt-th em { font-style: normal; font-size: 34px; }
+.yt-mini b { font-size: 13px; font-weight: 600; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.yt-mini > span { font-size: 12px; color: #606060; }
+.yt-list { padding: 8px 0 30px; border-top: 1px solid rgba(0,0,0,.08); margin-top: 8px; }
+.yt-li { display: flex; gap: 18px; padding: 13px 20px; font-size: 15px; }
+.yt-player { aspect-ratio: 16/9; position: relative; display: flex; align-items: center; justify-content: center; }
+.yt-player em { font-style: normal; font-size: 84px; }
+.vplay { position: absolute; width: 60px; height: 60px; border-radius: 50%; background: rgba(0,0,0,.5); display: flex; align-items: center; justify-content: center; }
+.vplay svg { width: 30px; height: 30px; margin-left: 3px; } .vprog.big { height: 4px; }
+.yt-info { padding: 12px 14px 6px; } .yt-info h2 { font-size: 18px; margin: 0 0 4px; line-height: 1.35; }
+.yt-sub { font-size: 12.5px; color: #606060; }
+.yt-chrow { display: flex; align-items: center; gap: 10px; margin: 14px 0 12px; } .yt-chrow b { flex: 1; font-size: 15px; }
+.yt-subbtn { padding: 8px 14px; border-radius: 18px; background: rgba(0,0,0,.05); font-size: 13.5px; font-weight: 600; }
+.yt-acts { display: flex; gap: 8px; overflow-x: auto; }
+.yt-acts > * { flex: none; padding: 8px 13px; border-radius: 18px; background: rgba(0,0,0,.05); font-size: 13.5px; font-weight: 600; white-space: nowrap; }
+.yt-watch { margin: 14px 0 6px; padding: 11px 13px; border-radius: 12px; background: rgba(0,0,0,.04); font-size: 13px; color: #6a3df0; font-weight: 600; }
+.yt-next { padding-top: 14px; border-top: 1px solid rgba(0,0,0,.08); }
+@media (prefers-color-scheme: dark) {
+  .yt-chips button, .yt-subbtn, .yt-acts > *, .yt-watch { background: rgba(255,255,255,.1); }
+  .yt-tx > span:not(.vwho), .yt-dots, .yt-sub, .yt-me div span, .yt-mini > span { color: #aaa; }
+  .yt-nav, .yt-list, .yt-next { border-color: rgba(255,255,255,.12); }
+}

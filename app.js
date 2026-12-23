@@ -838,8 +838,8 @@
     photo: '<svg viewBox="0 0 48 48"><circle cx="24" cy="15" r="6" fill="#ffcf4a"/><circle cx="33" cy="24" r="6" fill="#7ad36b"/><circle cx="24" cy="33" r="6" fill="#4aa8ff"/><circle cx="15" cy="24" r="6" fill="#ff6f8f"/><circle cx="24" cy="24" r="3" fill="#fff"/></svg>',
     shop: '<svg viewBox="0 0 48 48"><path d="M13 17h22l-2 21H15Z" fill="#fff"/><path d="M18 19v-4a6 6 0 0 1 12 0v4" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round"/><path d="M19 27c2 3 8 3 10 0" fill="none" stroke="#ff7a1a" stroke-width="2.6" stroke-linecap="round"/></svg>',
     loc: '<svg viewBox="0 0 48 48"><path d="M24 41s-11-11-11-19a11 11 0 0 1 22 0c0 8-11 19-11 19Z" fill="#fff"/><path d="M24 28s-5-3.2-5-6.4a2.6 2.6 0 0 1 5-1.2 2.6 2.6 0 0 1 5 1.2c0 3.2-5 6.4-5 6.4Z" fill="#ff4f8b"/></svg>',
-    web: '<svg viewBox="0 0 48 48"><circle cx="24" cy="24" r="14" fill="none" stroke="#fff" stroke-width="3"/><path d="M10 24h28M24 10c-5 4-5 24 0 28M24 10c5 4 5 24 0 28" fill="none" stroke="#fff" stroke-width="2.6"/></svg>',
-    vid: '<svg viewBox="0 0 48 48"><rect x="9" y="13" width="30" height="22" rx="6" fill="#fff"/><path d="M21 19v10l9-5Z" fill="#6a3df0"/></svg>',
+    web: '<svg viewBox="0 0 48 48"><circle cx="24" cy="24" r="15" fill="none" stroke="#ea4335" stroke-width="6" stroke-dasharray="23.6 70.6" transform="rotate(-150 24 24)"/><circle cx="24" cy="24" r="15" fill="none" stroke="#fbbc04" stroke-width="6" stroke-dasharray="23.6 70.6" transform="rotate(-60 24 24)"/><circle cx="24" cy="24" r="15" fill="none" stroke="#34a853" stroke-width="6" stroke-dasharray="23.6 70.6" transform="rotate(30 24 24)"/><circle cx="24" cy="24" r="15" fill="none" stroke="#4285f4" stroke-width="6" stroke-dasharray="23.6 70.6" transform="rotate(120 24 24)"/><circle cx="24" cy="24" r="6.5" fill="#4285f4"/></svg>',
+    vid: '<svg viewBox="0 0 48 48"><rect x="8" y="13" width="32" height="22" rx="7" fill="#ff2d2d"/><path d="M21 18.5v11l9-5.5Z" fill="#fff"/></svg>',
     set: '<svg viewBox="0 0 48 48"><circle cx="24" cy="24" r="6" fill="none" stroke="#fff" stroke-width="3"/><path fill="none" stroke="#fff" stroke-width="3" stroke-linejoin="round" d="m37 26.5.2-2.5-.2-2.5 3.4-2.7-3.4-5.8-4 1.7a12 12 0 0 0-4.4-2.6l-.6-4.1h-6.8l-.6 4.1a12 12 0 0 0-4.4 2.6l-4-1.7-3.4 5.8 3.4 2.7-.2 2.5.2 2.5-3.4 2.7 3.4 5.8 4-1.7a12 12 0 0 0 4.4 2.6l.6 4.1h6.8l.6-4.1a12 12 0 0 0 4.4-2.6l4 1.7 3.4-5.8z"/></svg>',
   };
   const APPS = {
@@ -853,8 +853,8 @@
   };
   APPS.shop = { name: '쇼핑', bg: 'linear-gradient(160deg,#ffb259,#ff7a1a)', open: () => openMini('shop') };
   APPS.loc = { name: '위치', bg: 'linear-gradient(160deg,#ff8fb8,#ff4f8b)', open: () => openMini('loc') };
-  APPS.web = { name: '브라우저', bg: 'linear-gradient(160deg,#6fb1fc,#2a6df4)', open: () => openMini('web') };
-  APPS.vid = { name: '동영상', bg: 'linear-gradient(160deg,#b06cff,#6a3df0)', open: () => openMini('vid') };
+  APPS.web = { name: '브라우저', bg: '#fff', open: () => openMini('web') };
+  APPS.vid = { name: '같이보기', bg: '#fff', open: () => openMini('vid') };
   const HOME_GRID = ['memo', 'photo', 'cal', 'shop', 'loc', 'web', 'vid'], DOCK = ['call', 'dm', 'tl', 'set'];
   function iconHTML(k) {
     const a = APPS[k];
@@ -926,8 +926,9 @@
     if (mini === 'msgOther') otherThread(body);
     if (mini === 'shop') shopView(body, act);
     if (mini === 'loc') locView(body, act);
-    if (mini === 'web') webView(body, act);
-    if (mini === 'vid') vidView(body, act);
+    q('#mini').classList.toggle('bare', mini === 'web' || mini === 'vid');
+    if (mini === 'web') webView(body, act, foot);
+    if (mini === 'vid') vidView(body, act, foot);
     if (mini === 'phone') phoneView(body, act);
     if (mini === 'memo') memoList(body, act);
     if (mini === 'photo') photoGrid(body, act);
@@ -1325,35 +1326,47 @@
         system: sheetOf(),
         turns: [{ role: 'user', parts: [{ text: `[최근 대화]\n${dmTranscript(16)}\n\n[이전 검색어]\n${past}\n\n` +
           `네 계정이 로그인된 브라우저의 검색 기록에 최근 몇 시간 사이 새로 생긴 것을 4~6개 만들어 줘. 네 직업·취미·고민·최근 대화·일정과 맞아야 하고, 진짜 사람 검색 기록처럼 짧고 날것이게(오타, 띄어쓰기 생략도 가끔).\n` +
-          `- ${me}와 관련된 검색(선물, 데이트 장소, ${me}가 말한 것)도 한두 개 섞여도 좋아. 남이 보면 살짝 민망한 것도 가끔.\n- type 이 visit 이면 그 검색 후 들어간 페이지 제목(title).` }] }],
-        schema: { type: 'OBJECT', properties: { items: { type: 'ARRAY', items: { type: 'OBJECT', properties: { type: { type: 'STRING', enum: ['search', 'visit'] }, query: { type: 'STRING' }, title: { type: 'STRING' } }, required: ['type', 'query'] } } }, required: ['items'] },
+          `- ${me}와 관련된 검색(선물, 데이트 장소, ${me}가 말한 것)도 한두 개 섞여도 좋아. 남이 보면 살짝 민망한 것도 가끔.\n- type 이 visit 이면 그 검색 후 들어간 페이지 제목(title)과 사이트 도메인(site, 예: namu.wiki, blog.naver.com).` }] }],
+        schema: { type: 'OBJECT', properties: { items: { type: 'ARRAY', items: { type: 'OBJECT', properties: { type: { type: 'STRING', enum: ['search', 'visit'] }, query: { type: 'STRING' }, title: { type: 'STRING' }, site: { type: 'STRING' } }, required: ['type', 'query'] } } }, required: ['items'] },
       });
       const now = Date.now(), list = (r.items || []).slice(0, 6);
-      list.forEach((it, i) => state.web.push({ id: newId(), kind: it.type === 'visit' ? 'visit' : 'search', q: String(it.query).slice(0, 80), title: String(it.title || '').slice(0, 80), ts: now - (list.length - 1 - i) * (8 + Math.random() * 30) * 60000 }));
+      list.forEach((it, i) => state.web.push({ id: newId(), kind: it.type === 'visit' ? 'visit' : 'search', q: String(it.query).slice(0, 80), title: String(it.title || '').slice(0, 80), site: String(it.site || '').slice(0, 40), ts: now - (list.length - 1 - i) * (8 + Math.random() * 30) * 60000 }));
       state.web = state.web.slice(-150);
       try { localStorage.setItem('tl-webat', String(now)); } catch {}
       await persist('web');
     } catch (e) { say(e.message, 3200); }
     webBusy = false; if (mini === 'web') paintMini();
   }
-  const ICO_RELOAD = '<svg viewBox="0 0 24 24"><path d="M20 12a8 8 0 1 1-2.3-5.6M20 4v4.5h-4.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
-  function webView(body, act) {
-    act.innerHTML = ICO_RELOAD; act.onclick = refreshWeb;
+  const FAVC = ['#4285f4', '#ea4335', '#fbbc04', '#34a853', '#a142f4', '#f06292', '#00acc1', '#ff7043'];
+  function siteOf(w) {
+    if (w.site) return w.site.replace(/^https?:\/\//, '').replace(/\/.*$/, '');
+    return ['blog.naver.com', 'namu.wiki', 'm.cafe.naver.com', 'www.instiz.net', 'brunch.co.kr', 'tistory.com'][hashN(w.id, 6)];
+  }
+  function webView(body, act, foot) {
     let at = 0; try { at = Number(localStorage.getItem('tl-webat')) || 0; } catch {}
     if (!state.web.length && !webBusy && !at) refreshWeb();
     const list = state.web.slice().sort((a, b) => b.ts - a.ts);
-    let html = `<div class="wtop"><div class="wacct">${contactFace('sm')}<span><b>${h(contactName())}</b> 계정으로 로그인됨</span></div><div class="wsearch">🔍 <span>검색어 또는 주소 입력</span></div></div>`;
-    if (webBusy) html += '<div class="writing">기록을 불러오는 중…</div>';
+    let html = `<div class="cr-top"><div class="cr-omni"><svg viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="6.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="m15.5 15.5 4.5 4.5" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg><span>검색어 또는 URL 입력</span></div><span class="cr-acc">${contactFace('xs')}</span></div>
+      <div class="cr-head"><h1>방문 기록</h1><button class="cr-reload" id="crRe">${webBusy ? '불러오는 중…' : '새로고침'}</button></div>
+      <div class="cr-who">${contactFace('xs')}<span><b>${h(contactName())}</b> 님으로 동기화 중</span></div>
+      <div class="cr-find">방문 기록 검색</div>`;
     let day = '';
     for (const w of list) {
-      const d = new Date(w.ts).toDateString() === new Date().toDateString() ? '오늘' : `${new Date(w.ts).getMonth() + 1}월 ${new Date(w.ts).getDate()}일`;
-      if (d !== day) { html += `<div class="wday">${d}</div>`; day = d; }
-      html += w.kind === 'visit'
-        ? `<div class="wrow"><span class="wic">🌐</span><div class="wb"><b>${h(w.title || w.q)}</b><span class="hd">${h(w.q)}</span></div><span class="hd">${clock(w.ts)}</span></div>`
-        : `<div class="wrow"><span class="wic">🔍</span><div class="wb"><b>${h(w.q)}</b></div><span class="hd">${clock(w.ts)}</span></div>`;
+      const dt = new Date(w.ts), d = dt.toDateString() === new Date().toDateString() ? '오늘' : dt.toDateString() === new Date(Date.now() - 864e5).toDateString() ? '어제' : `${dt.getMonth() + 1}월 ${dt.getDate()}일 ${'일월화수목금토'[dt.getDay()]}요일`;
+      if (d !== day) { html += `${day ? '</div>' : ''}<div class="cr-day">${d}</div><div class="cr-card">`; day = d; }
+      if (w.kind === 'visit') {
+        const st = siteOf(w);
+        html += `<div class="cr-row"><span class="cr-fav" style="background:${FAVC[hashN(st, FAVC.length)]}">${h(st.replace(/^(www\.|m\.)/, '').slice(0, 1).toUpperCase())}</span><div class="cr-b"><b>${h(w.title || w.q)}</b><span>${h(st)}</span></div><span class="cr-t">${clock(w.ts)}</span></div>`;
+      } else {
+        html += `<div class="cr-row"><span class="cr-fav sr"><svg viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="6" fill="none" stroke="currentColor" stroke-width="2.4"/><path d="m15 15 4.5 4.5" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg></span><div class="cr-b"><b>${h(w.q)} - 검색</b><span>search.com</span></div><span class="cr-t">${clock(w.ts)}</span></div>`;
+      }
     }
-    if (!list.length && !webBusy) html += '<div class="none">검색 기록이 없어요. ↻를 눌러 보세요.</div>';
+    if (day) html += '</div>';
+    if (!list.length) html += `<div class="none">${webBusy ? '기록을 불러오는 중…' : '방문 기록이 없어요.'}</div>`;
+    else html += '<div class="cr-clear">인터넷 사용 기록 삭제…</div>';
     body.innerHTML = html;
+    q('#crRe', body).onclick = refreshWeb;
+    foot.innerHTML = `<div class="cr-bar"><span>‹</span><span class="off">›</span><span class="plus">＋</span><span class="tabs">${Math.min(99, 3 + (list.length % 9))}</span><span>···</span></div>`;
   }
 
   // ───────────────────────────────── 동영상 (둘이 같이 쓰는 계정)
@@ -1380,37 +1393,61 @@
     } catch (e) { say(e.message, 3200); }
     vidBusy = false; if (mini === 'vid') paintMini();
   }
-  function vidView(body, act) {
-    act.innerHTML = ICO_RELOAD; act.onclick = refreshVid;
+  const views = (v) => { const n = v.views || (hashN(v.id + 'v', 900) + 3) * (hashN(v.id, 3) ? 1000 : 10); return n >= 10000 ? `${Math.round(n / 1000) / 10}만회` : n >= 1000 ? `${Math.round(n / 100) / 10}천회` : `${n}회`; };
+  const chFace = (name) => `<span class="yt-ch" style="background:${FAVC[hashN(name || '?', FAVC.length)]}">${h((name || '나').slice(0, 1))}</span>`;
+  let vidTab = 'home';
+  const YT_LOGO = '<span class="yt-logo"><i><svg viewBox="0 0 24 24"><path d="M9 7.5v9l7.5-4.5Z" fill="#fff"/></svg></i>같이보기</span>';
+  function vidCard(v) {
+    return `<button class="yt-card" data-v="${v.id}"><span class="yt-th" style="background:linear-gradient(135deg,${v.col || VCOL[0]})"><em>${h(v.emoji)}</em>${v.dur ? `<span class="vdur">${h(v.dur)}</span>` : ''}<span class="vprog"><i style="width:${v.progress}%"></i></span></span>
+      <span class="yt-meta">${v.who === 'user' ? face('mine', 'yt') : chFace(v.channel)}<span class="yt-tx"><b>${h(v.title)}</b><span>${v.channel ? h(v.channel) + ' · ' : ''}조회수 ${views(v)} · ${since(v.ts)} 전</span><span class="vwho ${v.who}">${v.who === 'user' ? '내가 봄' : h(contactName()) + ' 시청'}</span></span><span class="yt-dots">⋮</span></span></button>`;
+  }
+  function vidView(body, act, foot) {
     let at = 0; try { at = Number(localStorage.getItem('tl-vidat')) || 0; } catch {}
     if (!state.vids.length && !vidBusy && !at) refreshVid();
-    const list = state.vids.filter((v) => vidFilter === 'all' || v.who === vidFilter).slice().sort((a, b) => b.ts - a.ts);
-    body.innerHTML = `<div class="vacct">${contactFace('sm')}${face('mine', 'sm')}<span>${h(contactName())} · ${h(state.cfg.me.name || '나')} 같이 쓰는 계정</span></div>
-      <div class="vchips">${[['all', '전체'], ['char', contactName() + ' 시청'], ['user', '내 시청']].map(([k, l]) => `<button data-vf="${k}" class="${vidFilter === k ? 'on' : ''}">${h(l)}</button>`).join('')}<button id="vAdd">＋ 내가 본 영상</button></div>` +
-      (vidBusy ? '<div class="writing">시청 기록을 불러오는 중…</div>' : '') +
-      (list.length ? list.map((v) => `<button class="vrow" data-v="${v.id}"><span class="vthumb" style="background:linear-gradient(135deg,${v.col || VCOL[0]})"><em>${h(v.emoji)}</em><span class="vdur">${h(v.dur)}</span><span class="vprog"><i style="width:${v.progress}%"></i></span></span>
-          <div class="vb"><b>${h(v.title)}</b><span class="hd">${h(v.channel)}</span><span class="vwho ${v.who}">${v.who === 'user' ? '내가 봄' : h(contactName()) + ' 시청'} · ${since(v.ts)}</span></div></button>`).join('')
-        : vidBusy ? '' : '<div class="none">시청 기록이 없어요.</div>');
-    qa('[data-vf]', body).forEach((b) => (b.onclick = () => { vidFilter = b.dataset.vf; paintMini(); }));
-    q('#vAdd', body).onclick = async () => {
+    const all = state.vids.slice().sort((a, b) => b.ts - a.ts);
+    if (vidTab === 'me') {
+      body.innerHTML = `<div class="yt-top">${YT_LOGO}<span class="yt-ic"></span></div>
+        <div class="yt-me"><span class="yt-pair">${contactFace('md')}${face('mine', 'md')}</span><div><b>${h(contactName())} · ${h(state.cfg.me.name || '나')}</b><span>같이 쓰는 계정 · 기록 ${all.length}개</span></div></div>
+        <div class="yt-sec"><b>기록</b></div><div class="yt-hrow">${all.slice(0, 12).map((v) => `<button class="yt-mini" data-v="${v.id}"><span class="yt-th" style="background:linear-gradient(135deg,${v.col || VCOL[0]})"><em>${h(v.emoji)}</em><span class="vprog"><i style="width:${v.progress}%"></i></span></span><b>${h(v.title)}</b><span>${v.who === 'user' ? '내가 봄' : h(contactName())}</span></button>`).join('') || '<div class="none">아직 없어요</div>'}</div>
+        <div class="yt-list"><div class="yt-li">🕘 <span>기록</span></div><div class="yt-li">▶️ <span>내 동영상</span></div><div class="yt-li">⏱️ <span>나중에 볼 동영상</span></div><div class="yt-li">👍 <span>좋아요 표시한 동영상</span></div></div>`;
+    } else {
+      const list = all.filter((v) => vidFilter === 'all' || v.who === vidFilter);
+      body.innerHTML = `<div class="yt-top">${YT_LOGO}<button class="yt-ic" id="ytRe" title="새로고침"><svg viewBox="0 0 24 24"><path d="M20 12a8 8 0 1 1-2.3-5.6M20 4v4.5h-4.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></button></div>
+        <div class="yt-chips">${[['all', '전체'], ['char', contactName() + ' 시청'], ['user', '내 시청']].map(([k, l]) => `<button data-vf="${k}" class="${vidFilter === k ? 'on' : ''}">${h(l)}</button>`).join('')}</div>` +
+        (vidBusy ? '<div class="writing">시청 기록을 불러오는 중…</div>' : '') +
+        (list.length ? list.map(vidCard).join('') : vidBusy ? '' : '<div class="none">시청 기록이 없어요.</div>');
+      q('#ytRe', body).onclick = refreshVid;
+      qa('[data-vf]', body).forEach((b) => (b.onclick = () => { vidFilter = b.dataset.vf; paintMini(); }));
+    }
+    qa('[data-v]', body).forEach((b) => {
+      b.onclick = () => vidOpen(b.dataset.v);
+      holdable(b, () => choose([{ label: '기록에서 삭제', red: true, run: async () => { state.vids = state.vids.filter((x) => x.id !== b.dataset.v); await persist('vids'); paintMini(); } }]));
+    });
+    const ico = {
+      home: '<svg viewBox="0 0 24 24"><path d="M4 11 12 4l8 7v9h-5v-6H9v6H4Z" fill="currentColor"/></svg>',
+      add: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="10" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M12 7v10M7 12h10" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>',
+    };
+    foot.innerHTML = `<nav class="yt-nav"><button data-yt="home" class="${vidTab === 'home' ? 'on' : ''}">${ico.home}<span>홈</span></button><button data-yt="add">${ico.add}</button><button data-yt="me" class="${vidTab === 'me' ? 'on' : ''}">${face('mine', 'xs')}<span>나</span></button></nav>`;
+    qa('[data-yt]', foot).forEach((b) => (b.onclick = async () => {
+      if (b.dataset.yt !== 'add') { vidTab = b.dataset.yt; paintMini(); q('#miniBody').scrollTop = 0; return; }
       const t = await textBox('내가 본 영상 제목', '');
       if (!t || !t.trim()) return;
       state.vids.push({ id: newId(), who: 'user', title: t.trim().slice(0, 90), channel: '', dur: '', progress: 100, emoji: '▶️', col: VCOL[Math.floor(Math.random() * VCOL.length)], ts: Date.now() });
       await persist('vids'); paintMini(); say(`${contactName()}도 보게 될 거예요`);
-    };
-    qa('.vrow', body).forEach((b) => {
-      b.onclick = () => vidOpen(b.dataset.v);
-      holdable(b, () => choose([{ label: '기록에서 삭제', red: true, run: async () => { state.vids = state.vids.filter((x) => x.id !== b.dataset.v); await persist('vids'); paintMini(); } }]));
-    });
+    }));
   }
   function vidOpen(id) {
     const v = state.vids.find((x) => x.id === id); if (!v) return;
     openLayer('', (body) => {
-      body.innerHTML = `<div class="vplayer" style="background:linear-gradient(135deg,${v.col || VCOL[0]})"><em>${h(v.emoji)}</em><span class="vplay">▶</span><span class="vprog big"><i style="width:${v.progress}%"></i></span></div>
-        <div class="vinfo"><h2>${h(v.title)}</h2>${v.channel ? `<div class="hd">${h(v.channel)}</div>` : ''}
-        <div class="vwho ${v.who}" style="margin-top:10px">${v.who === 'user' ? '내가 본 영상' : `${h(contactName())} · ${since(v.ts)} 전 시청 · ${v.progress >= 95 ? '끝까지 봄' : `${v.progress}%까지 봄`}`}</div>
-        <button class="btn soft full" id="vShare">메시지로 이 영상 얘기하기</button></div>`;
+      const next = state.vids.filter((x) => x.id !== id).sort((a, b) => b.ts - a.ts).slice(0, 6);
+      body.innerHTML = `<div class="yt-player" style="background:linear-gradient(135deg,${v.col || VCOL[0]})"><em>${h(v.emoji)}</em><span class="vplay"><svg viewBox="0 0 24 24"><path d="M8 5v14l11-7Z" fill="#fff"/></svg></span><span class="vprog big"><i style="width:${v.progress}%"></i></span></div>
+        <div class="yt-info"><h2>${h(v.title)}</h2><div class="yt-sub">조회수 ${views(v)} · ${since(v.ts)} 전</div>
+        <div class="yt-chrow">${v.who === 'user' ? face('mine', 'yt') : chFace(v.channel)}<b>${h(v.channel || state.cfg.me.name || '나')}</b><span class="yt-subbtn">구독중</span></div>
+        <div class="yt-acts"><span>👍 좋아요</span><button id="vShare">↗ 메시지로 공유</button><span>⬇ 오프라인 저장</span></div>
+        <div class="yt-watch">${v.who === 'user' ? '내가 본 영상이에요' : `${h(contactName())} · ${since(v.ts)} 전 시청 · ${v.progress >= 95 ? '끝까지 봄' : `${v.progress}%까지 봄`}`}</div></div>
+        ${next.length ? `<div class="yt-next">${next.map(vidCard).join('')}</div>` : ''}`;
       q('#vShare', body).onclick = () => { layers.length = 0; q('#layer').hidden = true; q('#layer').classList.remove('onmini'); openMini('msgSeven'); setTimeout(() => { const t = q('#smsIn'); if (t) { t.value = `"${v.title}" 봤어?`; grow(t); t.focus(); } }, 60); };
+      qa('.yt-next [data-v]', body).forEach((b) => (b.onclick = () => { layers.pop(); vidOpen(b.dataset.v); }));
     });
   }
 
