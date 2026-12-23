@@ -216,7 +216,12 @@
       `- 비밀 계정 ${s.display}(${s.handle}): ${state.cfg.tone.secret || `가까운 사람만 보는 곳. 꾸밈없는 혼잣말, 투정, 속마음, ${me} 생각. 짧고 즉흥적.`}\n` +
       `- ${me}의 계정 ${m.display}(${m.handle}). 두 계정 모두 서로 팔로우하는 사이.\n- ${me}와는 ${state.cfg.dmWith === 'official' ? '공개' : '비밀'} 계정으로 DM을 주고받는다.`);
     if (state.notes.text) parts.push(`# 메모장 (${me}에 대해 적어 둔 것)\n${state.notes.text}`);
-    if (c.voice || c.extra || c.persona) parts.push(`# 꼭 지킬 것\n- 위 설정에 적힌 말버릇, 호칭, 섞어 쓰는 외국어 표현 같은 특징을 DM·글·댓글 어디서든 살려서 써. 설정에서 '자주' 쓴다고 한 건 실제로 자주 써.\n- 지금까지의 대화 말투가 설정과 다르면 설정을 따른다.` + (c.extra ? `\n- ${me}의 부탁은 반드시 지킨다.` : ''));
+    if (c.voice || c.extra || c.persona) parts.push(`# 꼭 지킬 것\n- 위 설정에 적힌 말버릇과 말투를 자연스럽게 살려. 단, 외국어 호칭·외국어 표현은 양념이다: 대화 여러 번(대략 5~6번)에 한 번 정도만, 한 메시지에 한 번만. 평소엔 한국어 호칭(${me})이나 호칭 없이 말해.\n- 지난 대화에서 같은 표현을 자주 썼더라도 따라 하지 말고 이 빈도를 지킨다.` + (c.extra ? `\n- ${me}의 부탁은 반드시 지킨다.` : ''));
+    {
+      const recent = talkItems().filter((d) => d.who === 'char').slice(-6);
+      const foreign = recent.filter((d) => /[A-Za-zÀ-ÿ]{3,}/.test((d.body || '').replace(/https?:\S+/g, ''))).length;
+      if (foreign >= 1) parts.push(`# 이번 답장\n- 최근에 외국어 호칭·표현을 이미 썼다. 이번엔 외국어를 쓰지 말고 한국어로만 말해.`);
+    }
     const now = new Date();
     if (state.loc?.place) parts.push(`# 지금 네가 있는 곳 (${me}와 쓰는 커플 위치 앱에 보이는 것)\n${state.loc.place}${state.loc.area ? ' · ' + state.loc.area : ''} · ${state.loc.status === 'moving' ? '이동 중' : '머무는 중'} (${since(state.loc.ts)} 전 기준)`);
     if (state.shop.length) parts.push(`# 최근 네 온라인 주문\n` + state.shop.slice(-5).map((o) => `- ${o.item} (${o.status})`).join('\n'));
