@@ -38,7 +38,7 @@
     ai: { keys: [''], model: '', backup: '', creativity: 1, maxMsgs: 3 },
     phone: { wall: '', contact: '', photo: '', ddLabel: '', ddDate: '' },
   });
-  const state = { cfg: BLANK(), dms: [], feed: [], notes: { text: '', count: 0 }, memos: [], photos: [], events: [], sms: [], calls: [], others: [], shop: [], loc: null, web: [], vids: [], gossip: [] };
+  const state = { cfg: BLANK(), dms: [], feed: [], notes: { text: '', count: 0 }, memos: [], photos: [], events: [], sms: [], calls: [], others: [], shop: [], loc: null, web: [], vids: [], gossip: [], pet: null };
   async function loadState() {
     const [cfg, dms, feed, notes] = await Promise.all(['cfg', 'dms', 'feed', 'notes'].map(kvGet));
     state.cfg = deepMerge(BLANK(), cfg || {});
@@ -47,8 +47,8 @@
     state.notes = notes || { text: '', count: 0 };
     const [memos, photos, events, sms, calls, others, shop, loc] = await Promise.all(['memos', 'photos', 'events', 'sms', 'calls', 'others', 'shop', 'loc'].map(kvGet));
     state.shop = shop || []; state.loc = loc || null;
-    const [web, vids, gossip] = await Promise.all(['web', 'vids', 'gossip'].map(kvGet));
-    state.web = web || []; state.vids = vids || []; state.gossip = gossip || [];
+    const [web, vids, gossip, pet] = await Promise.all(['web', 'vids', 'gossip', 'pet'].map(kvGet));
+    state.web = web || []; state.vids = vids || []; state.gossip = gossip || []; state.pet = pet || null;
     state.memos = memos || []; state.photos = photos || []; state.events = events || []; state.sms = sms || []; state.calls = calls || []; state.others = others || [];
   }
   const persist = (part) => kvSet(part, state[part]);
@@ -229,6 +229,7 @@
     const gs = state.gossip.filter((g) => g.board === 'two').slice(-3);
     if (gs.length) parts.push(`# 요즘 익명 게시판에 도는 너희 얘기 (네가 봤을 수도, 못 봤을 수도)\n` + gs.map((g) => `- ${g.title}`).join('\n'));
     if (state.vids.length) parts.push(`# ${me}와 같이 쓰는 동영상 계정의 최근 기록\n` + state.vids.slice(-6).map((v) => `- ${v.who === 'user' ? me : '네'}가 봄: ${v.title}`).join('\n'));
+    if (state.pet) { const pp = state.pet, pl = pp.log.slice(-4); parts.push(`# 너와 ${me}가 같이 키우는 "${pp.name}" (${STAGES[stageOf(pp.exp)][1]})\n배부름 ${Math.round(pp.st.hunger)} · 기분 ${Math.round(pp.st.joy)} · 청결 ${Math.round(pp.st.clean)} (100이 최고)\n최근 돌봄: ` + (pl.map((l) => `${l.who === 'char' ? '네가' : me + '가'} ${(EGG_ACT[l.act] || PET_ACT[l.act] || EGG_ACT.pat).label}`).join(', ') || '없음')); }
     const ddi = ddInfo();
     if (ddi) parts.push(`# 둘의 디데이 (실제 날짜 기준)\n${ddi.text}`);
     const soon = upcoming(14);
@@ -813,7 +814,7 @@
     say('저장했어요'); drawSettings();
   };
   function backupOut() {
-    const data = JSON.stringify({ app: 'timeline', v: 1, at: Date.now(), cfg: { ...state.cfg, ai: { ...state.cfg.ai, keys: [] } }, dms: state.dms, feed: state.feed, notes: state.notes, memos: state.memos, photos: state.photos, events: state.events, sms: state.sms, calls: state.calls, others: state.others, shop: state.shop, loc: state.loc, web: state.web, vids: state.vids, gossip: state.gossip });
+    const data = JSON.stringify({ app: 'timeline', v: 1, at: Date.now(), cfg: { ...state.cfg, ai: { ...state.cfg.ai, keys: [] } }, dms: state.dms, feed: state.feed, notes: state.notes, memos: state.memos, photos: state.photos, events: state.events, sms: state.sms, calls: state.calls, others: state.others, shop: state.shop, loc: state.loc, web: state.web, vids: state.vids, gossip: state.gossip, pet: state.pet });
     const a = document.createElement('a');
     a.href = URL.createObjectURL(new Blob([data], { type: 'application/json' }));
     const d = new Date();
@@ -831,8 +832,8 @@
       const keep = state.cfg.ai.keys;
       state.cfg = deepMerge(BLANK(), j.cfg || {}); state.cfg.ai.keys = keep; state.cfg.setup = true;
       state.dms = j.dms || []; state.feed = j.feed || []; state.notes = j.notes || { text: '', count: 0 };
-      state.memos = j.memos || []; state.photos = j.photos || []; state.events = j.events || []; state.sms = j.sms || []; state.calls = j.calls || []; state.others = j.others || []; state.shop = j.shop || []; state.loc = j.loc || null; state.web = j.web || []; state.vids = j.vids || []; state.gossip = j.gossip || [];
-      await Promise.all(['cfg', 'dms', 'feed', 'notes', 'memos', 'photos', 'events', 'sms', 'calls', 'others', 'shop', 'loc', 'web', 'vids', 'gossip'].map(persist));
+      state.memos = j.memos || []; state.photos = j.photos || []; state.events = j.events || []; state.sms = j.sms || []; state.calls = j.calls || []; state.others = j.others || []; state.shop = j.shop || []; state.loc = j.loc || null; state.web = j.web || []; state.vids = j.vids || []; state.gossip = j.gossip || []; state.pet = j.pet || null;
+      await Promise.all(['cfg', 'dms', 'feed', 'notes', 'memos', 'photos', 'events', 'sms', 'calls', 'others', 'shop', 'loc', 'web', 'vids', 'gossip', 'pet'].map(persist));
       say('불러왔어요'); q('#meFace').innerHTML = face('mine', 'sm'); refresh();
     } catch { say('백업 파일이 아니에요', 3000); }
   }
@@ -854,6 +855,7 @@
     web: '<svg viewBox="0 0 48 48"><circle cx="24" cy="24" r="15" fill="none" stroke="#ea4335" stroke-width="6" stroke-dasharray="23.6 70.6" transform="rotate(-150 24 24)"/><circle cx="24" cy="24" r="15" fill="none" stroke="#fbbc04" stroke-width="6" stroke-dasharray="23.6 70.6" transform="rotate(-60 24 24)"/><circle cx="24" cy="24" r="15" fill="none" stroke="#34a853" stroke-width="6" stroke-dasharray="23.6 70.6" transform="rotate(30 24 24)"/><circle cx="24" cy="24" r="15" fill="none" stroke="#4285f4" stroke-width="6" stroke-dasharray="23.6 70.6" transform="rotate(120 24 24)"/><circle cx="24" cy="24" r="6.5" fill="#4285f4"/></svg>',
     vid: '<svg viewBox="0 0 48 48"><rect x="8" y="13" width="32" height="22" rx="7" fill="#ff2d2d"/><path d="M21 18.5v11l9-5.5Z" fill="#fff"/></svg>',
     gos: '<svg viewBox="0 0 48 48"><path d="M11 12h26a3 3 0 0 1 3 3v15a3 3 0 0 1-3 3H22l-7 6v-6h-4a3 3 0 0 1-3-3V15a3 3 0 0 1 3-3Z" fill="#fff"/><text x="24" y="28" text-anchor="middle" font-size="13" font-weight="900" fill="#e8263c" font-family="sans-serif">판</text></svg>',
+    pet: '<svg viewBox="0 0 48 48"><path d="M24 8c8 0 14 11 14 20a14 14 0 0 1-28 0c0-9 6-20 14-20Z" fill="#fff"/><circle cx="19.5" cy="28" r="2" fill="#5a4a2a"/><circle cx="28.5" cy="28" r="2" fill="#5a4a2a"/><path d="M21.5 33q2.5 2.4 5 0" fill="none" stroke="#5a4a2a" stroke-width="1.8" stroke-linecap="round"/><circle cx="17" cy="32" r="2" fill="#ff9fb0" opacity=".7"/><circle cx="31" cy="32" r="2" fill="#ff9fb0" opacity=".7"/></svg>',
     set: '<svg viewBox="0 0 48 48"><circle cx="24" cy="24" r="6" fill="none" stroke="#fff" stroke-width="3"/><path fill="none" stroke="#fff" stroke-width="3" stroke-linejoin="round" d="m37 26.5.2-2.5-.2-2.5 3.4-2.7-3.4-5.8-4 1.7a12 12 0 0 0-4.4-2.6l-.6-4.1h-6.8l-.6 4.1a12 12 0 0 0-4.4 2.6l-4-1.7-3.4 5.8 3.4 2.7-.2 2.5.2 2.5-3.4 2.7 3.4 5.8 4-1.7a12 12 0 0 0 4.4 2.6l.6 4.1h6.8l.6-4.1a12 12 0 0 0 4.4-2.6l4 1.7 3.4-5.8z"/></svg>',
   };
   const APPS = {
@@ -870,7 +872,8 @@
   APPS.web = { name: '브라우저', bg: '#fff', open: () => openMini('web') };
   APPS.vid = { name: '유튭', bg: '#fff', open: () => openMini('vid') };
   APPS.gos = { name: '썰판', bg: 'linear-gradient(160deg,#ff5a5a,#e8263c)', open: () => openMini('gos') };
-  const HOME_GRID = ['memo', 'photo', 'cal', 'shop', 'loc', 'web', 'vid', 'gos'], DOCK = ['call', 'dm', 'tl', 'set'];
+  APPS.pet = { name: '알콩', bg: 'linear-gradient(160deg,#fff4c2,#ffd37a)', open: () => openMini('pet') };
+  const HOME_GRID = ['memo', 'photo', 'cal', 'shop', 'loc', 'web', 'vid', 'gos', 'pet'], DOCK = ['call', 'dm', 'tl', 'set'];
   function iconHTML(k) {
     const a = APPS[k];
     let inner = G[k] || '';
@@ -945,7 +948,7 @@
     paintMini();
   }
   function paintMini() {
-    const title = { memo: '메모', photo: '사진', cal: '캘린더', msg: '메시지', msgSeven: '', msgOther: '', phone: '전화', set: '설정', shop: '쇼핑', loc: '위치', web: '브라우저', vid: '동영상', gos: '썰판' }[mini];
+    const title = { memo: '메모', photo: '사진', cal: '캘린더', msg: '메시지', msgSeven: '', msgOther: '', phone: '전화', set: '설정', shop: '쇼핑', loc: '위치', web: '브라우저', vid: '동영상', gos: '썰판', pet: '알콩' }[mini];
     q('#miniTitle').textContent = title;
     const body = q('#miniBody'), act = q('#miniAct'), foot = q('#miniFoot'), left = q('#miniLeft');
     act.innerHTML = ''; act.onclick = null;
@@ -963,6 +966,7 @@
     if (mini === 'loc') locView(body, act);
     q('#mini').classList.toggle('bare', mini === 'web' || mini === 'vid' || mini === 'gos');
     if (mini === 'gos') gosView(body, act, foot);
+    if (mini === 'pet') petView(body, act);
     if (mini === 'web') webView(body, act, foot);
     if (mini === 'vid') vidView(body, act, foot);
     if (mini === 'phone') phoneView(body, act);
@@ -1599,6 +1603,142 @@
       };
       q('#pnSend').onclick = send; q('#pnIn').onkeydown = (e) => { if (e.key === 'Enter') send(); };
     });
+  }
+
+  // ───────────────────────────────── 알콩 (둘이 같이 키우는 알)
+  const PET_COL = ['#ffd6e0', '#cfe8ff', '#d9f5d0', '#fff0b8', '#e6dcff', '#ffe0c7'];
+  const STAGES = [[0, '알'], [30, '아기'], [150, '어린이'], [400, '청소년'], [800, '어른']];
+  const PET_ACT = {
+    feed: { label: '밥 주기', ico: '🍚', run: (s) => { s.hunger = Math.min(100, s.hunger + 35); s.clean -= 4; } },
+    play: { label: '놀아 주기', ico: '🎾', run: (s) => { s.joy = Math.min(100, s.joy + 30); s.hunger -= 6; s.clean -= 6; } },
+    wash: { label: '씻기기', ico: '🛁', run: (s) => { s.clean = 100; s.joy = Math.min(100, s.joy + 4); } },
+    pat: { label: '쓰다듬기', ico: '🤚', run: (s) => { s.joy = Math.min(100, s.joy + 12); } },
+  };
+  const EGG_ACT = { pat: { label: '쓰다듬기', ico: '🤚', run: (s) => { s.joy = Math.min(100, s.joy + 12); } }, warm: { label: '품어 주기', ico: '🧣', run: (s) => { s.joy = Math.min(100, s.joy + 15); } }, talk: { label: '말 걸기', ico: '💬', run: (s) => { s.joy = Math.min(100, s.joy + 8); } } };
+  const stageOf = (exp) => { let i = 0; STAGES.forEach(([n], k) => { if (exp >= n) i = k; }); return i; };
+  const petActs = (p) => (stageOf(p.exp) === 0 ? EGG_ACT : PET_ACT);
+  function decay(p, to) {
+    const hrs = Math.max(0, (to - p.at) / 36e5); if (!hrs) return;
+    const egg = stageOf(p.exp) === 0, s = p.st;
+    if (!egg) { s.hunger -= hrs * 3; s.clean -= hrs * 1.8; }
+    s.joy -= hrs * (egg ? 1.5 : 2.5);
+    for (const k in s) s[k] = Math.max(0, Math.min(100, s[k]));
+    p.at = to;
+  }
+  function petDo(p, who, act, ts, note) {
+    decay(p, ts);
+    const A = petActs(p)[act] || PET_ACT[act] || EGG_ACT.pat;
+    const before = stageOf(p.exp);
+    A.run(p.st); for (const k in p.st) p.st[k] = Math.max(0, Math.min(100, p.st[k]));
+    p.exp += who === 'char' ? 8 : 6;
+    p.log.push({ id: newId(), who, act, ts, note: note || '' });
+    p.log = p.log.slice(-200);
+    return stageOf(p.exp) > before;
+  }
+  // 그 사람이 돌보는 시간: 하루 3~4번, 날짜마다 정해진 시각 (실제 시간 기준)
+  function charSlots(dayStr) {
+    const n = 3 + hashN(dayStr + 'n', 2), wins = [[8, 11], [12, 15], [19, 23], [16, 18]];
+    return wins.slice(0, n).map(([a, b], i) => { const [Y, M, D] = dayStr.split('-').map(Number); const m = a * 60 + hashN(dayStr + i, (b - a) * 60); return new Date(Y, M - 1, D, Math.floor(m / 60), m % 60).getTime(); });
+  }
+  function pendingChar(p) {
+    const out = [], now = Date.now();
+    for (let back = 2; back >= 0; back--) {
+      const d = new Date(now - back * 864e5), ds = ymd(d);
+      charSlots(ds).forEach((t, i) => { const key = ds + '#' + i; if (t <= now && t > p.born && !p.charDone.includes(key)) out.push({ key, t }); });
+    }
+    return out.sort((a, b) => a.t - b.t);
+  }
+  function charPick(p) {
+    const egg = stageOf(p.exp) === 0, s = p.st;
+    if (egg) return ['pat', 'warm', 'talk'][Math.floor(Math.random() * 3)];
+    const low = Object.entries({ feed: s.hunger, play: s.joy, wash: s.clean }).sort((a, b) => a[1] - b[1])[0];
+    return low[1] < 70 ? low[0] : (Math.random() < 0.5 ? 'pat' : 'play');
+  }
+  let petBusy = false;
+  async function petCatchUp() {
+    const p = state.pet; if (!p || petBusy) return;
+    const pend = pendingChar(p); if (!pend.length) { decay(p, Date.now()); return; }
+    petBusy = true;
+    const tmp = JSON.parse(JSON.stringify(p));   // 순서대로 돌봐 보면서 무엇을 할지 정한다
+    const plan = pend.map((x) => { decay(tmp, x.t); const act = charPick(tmp); petDo(tmp, 'char', act, x.t); return { ...x, act }; });
+    let notes = [];
+    try {
+      const me = state.cfg.me.name || '나', cn = state.cfg.char.name || '그 사람';
+      const r = await gen({
+        system: sheetOf(),
+        turns: [{ role: 'user', parts: [{ text: `[최근 대화]\n${dmTranscript(10)}\n\n너와 ${me}가 같이 키우는 "${p.name}"(${STAGES[stageOf(p.exp)][1]} 단계)을 네가 돌본 기록에 남길 한 줄 메모를 써 줘. 순서대로:\n` +
+          plan.map((x, i) => `${i + 1}. ${new Date(x.t).toLocaleString('ko-KR', { month: 'numeric', day: 'numeric', hour: 'numeric', minute: '2-digit' })} · ${(petActs(p)[x.act] || PET_ACT[x.act] || EGG_ACT.pat).label}`).join('\n') +
+          `\n- 각 메모는 25자 안팎, 네 말투로. ${p.name}에게 하는 말이나 ${me}가 보라고 남기는 말 둘 다 좋아. 시간대에 맞게(아침·낮·밤).` }] }],
+        schema: { type: 'OBJECT', properties: { notes: { type: 'ARRAY', items: { type: 'STRING' } } }, required: ['notes'] },
+      });
+      notes = r.notes || [];
+    } catch {}
+    let hatched = false;
+    plan.forEach((x, i) => { if (petDo(p, 'char', x.act, x.t, String(notes[i] || '').slice(0, 80))) hatched = true; p.charDone.push(x.key); });
+    p.charDone = p.charDone.slice(-20);
+    decay(p, Date.now());
+    await persist('pet');
+    petBusy = false;
+    if (hatched) say(stageOf(p.exp) === 1 ? `${p.name}이(가) 알에서 깨어났어요!` : `${p.name}이(가) 자랐어요!`, 3000);
+    if (mini === 'pet') paintMini();
+  }
+  function petSVG(p) {
+    const st = stageOf(p.exp), c = p.color, s = p.st;
+    const sad = st > 0 && Math.min(s.hunger, s.joy, s.clean) < 25, happy = s.joy >= 70 && !sad;
+    if (st === 0) return `<svg viewBox="0 0 200 200" class="pet-svg egg"><ellipse cx="100" cy="182" rx="46" ry="7" fill="rgba(0,0,0,.08)"/><path d="M100 30c34 0 58 52 58 92a58 58 0 0 1-116 0c0-40 24-92 58-92Z" fill="${c}" stroke="rgba(0,0,0,.08)" stroke-width="2"/><circle cx="78" cy="96" r="9" fill="#fff" opacity=".7"/><circle cx="122" cy="128" r="13" fill="#fff" opacity=".6"/><circle cx="92" cy="150" r="6" fill="#fff" opacity=".7"/>${p.exp >= 18 ? '<path d="M70 110l12 8 10-10 12 10 10-8 14 9" fill="none" stroke="rgba(0,0,0,.35)" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>' : ''}</svg>`;
+    const sc = [0, 0.62, 0.78, 0.9, 1][st];
+    const eyes = happy ? '<path d="M80 108q8-9 16 0M114 108q8-9 16 0" fill="none" stroke="#333" stroke-width="4" stroke-linecap="round"/>' : `<circle cx="88" cy="106" r="7" fill="#333"/><circle cx="122" cy="106" r="7" fill="#333"/><circle cx="90.5" cy="103.5" r="2.4" fill="#fff"/><circle cx="124.5" cy="103.5" r="2.4" fill="#fff"/>`;
+    const mouth = sad ? '<path d="M98 128q7-6 14 0" fill="none" stroke="#333" stroke-width="3.5" stroke-linecap="round"/>' : '<path d="M97 124q8 8 16 0" fill="none" stroke="#333" stroke-width="3.5" stroke-linecap="round"/>';
+    const ears = st >= 2 ? `<path d="M62 74 52 34l34 22Z" fill="${c}" stroke="rgba(0,0,0,.08)" stroke-width="2"/><path d="M148 74l10-40-34 22Z" fill="${c}" stroke="rgba(0,0,0,.08)" stroke-width="2"/>` : '<path d="M105 46q-4-14 8-18" fill="none" stroke="#7a6" stroke-width="4" stroke-linecap="round"/><ellipse cx="117" cy="28" rx="8" ry="5" fill="#9c7"/>';
+    const arms = st >= 3 ? `<ellipse cx="50" cy="130" rx="11" ry="16" fill="${c}" stroke="rgba(0,0,0,.08)" stroke-width="2" transform="rotate(25 50 130)"/><ellipse cx="160" cy="130" rx="11" ry="16" fill="${c}" stroke="rgba(0,0,0,.08)" stroke-width="2" transform="rotate(-25 160 130)"/>` : '';
+    const crown = st >= 4 ? '<path d="M84 44l8-16 13 12 13-12 8 16Z" fill="#ffd34d" stroke="#e0a800" stroke-width="2" stroke-linejoin="round"/>' : '';
+    const shell = st === 1 ? `<path d="M52 150l14-12 12 12 14-12 14 12 14-12 14 12 14-12 14 12v20a58 30 0 0 1-116 0Z" fill="#fff" stroke="rgba(0,0,0,.1)" stroke-width="2"/>` : '';
+    const dirt = s.clean < 35 ? '<circle cx="70" cy="140" r="5" fill="#a98b6b" opacity=".6"/><circle cx="140" cy="150" r="4" fill="#a98b6b" opacity=".6"/><circle cx="125" cy="80" r="3.5" fill="#a98b6b" opacity=".6"/>' : '';
+    return `<svg viewBox="0 0 210 200" class="pet-svg ${happy ? 'hop' : sad ? 'droop' : 'idle'}"><ellipse cx="105" cy="184" rx="${50 * sc + 6}" ry="7" fill="rgba(0,0,0,.08)"/><g transform="translate(105 180) scale(${sc}) translate(-105 -180)">${ears}${arms}<ellipse cx="105" cy="118" rx="62" ry="60" fill="${c}" stroke="rgba(0,0,0,.08)" stroke-width="2"/><ellipse cx="80" cy="84" rx="14" ry="9" fill="#fff" opacity=".45"/>${eyes}<circle cx="74" cy="124" r="8" fill="#ff8fa3" opacity=".45"/><circle cx="136" cy="124" r="8" fill="#ff8fa3" opacity=".45"/>${mouth}${dirt}${crown}</g>${shell}</svg>`;
+  }
+  async function petStart() {
+    const name = await textBox('알에게 이름을 지어 주세요', '');
+    if (!name || !name.trim()) return;
+    state.pet = { name: name.trim().slice(0, 12), born: Date.now(), color: PET_COL[Math.floor(Math.random() * PET_COL.length)], exp: 0, st: { hunger: 80, joy: 60, clean: 90 }, at: Date.now(), log: [], charDone: [] };
+    // 오늘 이미 지난 시간대는 건너뛰고 다음 시간부터 그 사람이 돌봐요
+    const today = ymd(new Date()); charSlots(today).forEach((t, i) => { if (t <= Date.now()) state.pet.charDone.push(today + '#' + i); });
+    await persist('pet'); paintMini();
+  }
+  function petView(body, act) {
+    const p = state.pet;
+    if (!p) {
+      body.innerHTML = `<div class="pet-new"><div class="pet-room">${petSVG({ exp: 0, color: PET_COL[0], st: { hunger: 80, joy: 60, clean: 90 } })}</div><b>${h(contactName())}와(과) 같이 키울 알이 도착했어요</b><span>둘이 함께 돌보면 알이 깨어나고 점점 자라요.<br>${h(contactName())}도 하루에 세 번 이상 들러서 돌봐 줘요.</span><button class="btn blue" id="petGo">이름 지어 주기</button></div>`;
+      q('#petGo', body).onclick = petStart; return;
+    }
+    decay(p, Date.now());
+    const stI = stageOf(p.exp), nxt = STAGES[stI + 1], cur = STAGES[stI][0];
+    const days = Math.floor((new Date(ymd(new Date())) - new Date(ymd(new Date(p.born)))) / 864e5) + 1;
+    const today = ymd(new Date()), tl = p.log.filter((l) => ymd(new Date(l.ts)) === today);
+    const cnt = (w) => tl.filter((l) => l.who === w).length;
+    const bar = (k, ico, lab) => `<div class="pbar"><span>${ico} ${lab}</span><i><b style="width:${Math.round(p.st[k])}%;background:${p.st[k] < 30 ? '#ff6b6b' : p.st[k] < 60 ? '#ffc04d' : '#5ccf7b'}"></b></i></div>`;
+    const acts = petActs(p);
+    const meN = state.cfg.me.name || '나';
+    body.innerHTML = `<div class="pet-room" style="background:linear-gradient(180deg,${p.color}55,#fff8)">${petSVG(p)}<div class="pet-bub" id="petBub" hidden></div></div>
+      <div class="pet-name"><b>${h(p.name)}</b><span class="pet-stage">${STAGES[stI][1]}</span><span class="hd">함께한 지 ${days}일</span></div>
+      <div class="pet-exp"><i><b style="width:${nxt ? Math.round((p.exp - cur) / (nxt[0] - cur) * 100) : 100}%"></b></i><span>${nxt ? `${nxt[1]}까지 ${nxt[0] - p.exp}` : '다 자랐어요'}</span></div>
+      ${stI === 0 ? bar('joy', '💗', '따뜻함') : bar('hunger', '🍚', '배부름') + bar('joy', '💗', '기분') + bar('clean', '🫧', '청결')}
+      <div class="pet-acts">${Object.entries(acts).map(([k, a]) => `<button data-pa="${k}"><em>${a.ico}</em>${a.label}</button>`).join('')}</div>
+      <div class="pet-today"><span>${contactFace('xs')} ${h(contactName())} 오늘 <b>${cnt('char')}</b>번</span><span>${face('mine', 'xs')} ${h(meN)} 오늘 <b>${cnt('user')}</b>번</span></div>
+      <div class="pet-lh">돌봄 기록</div>
+      ${p.log.slice().reverse().slice(0, 40).map((l) => { const A = EGG_ACT[l.act] || PET_ACT[l.act] || EGG_ACT.pat; return `<div class="pet-log">${l.who === 'char' ? contactFace('sm') : face('mine', 'sm')}<div><b>${h(l.who === 'char' ? contactName() : meN)}</b> ${A.ico} ${A.label}<span class="hd"> · ${since(l.ts)} 전</span>${l.note ? `<p>${h(l.note)}</p>` : ''}</div></div>`; }).join('') || '<div class="none">아직 기록이 없어요</div>'}`;
+    qa('[data-pa]', body).forEach((b) => (b.onclick = async () => {
+      const k = b.dataset.pa, last = [...p.log].reverse().find((l) => l.who === 'user' && l.act === k);
+      if (last && Date.now() - last.ts < 15 * 60000) return say(`방금 했어요. 조금 있다가 다시 해 주세요`);
+      const grew = petDo(p, 'user', k, Date.now());
+      await persist('pet'); paintMini();
+      const bub = q('#petBub'); if (bub) { bub.textContent = { feed: '냠냠!', play: '신난다!', wash: '뽀득뽀득', pat: '헤헤', warm: '따뜻해…', talk: '(꼼지락)' }[k] || '♥'; bub.hidden = false; setTimeout(() => (bub.hidden = true), 1400); }
+      if (grew) say(stageOf(p.exp) === 1 ? `${p.name}이(가) 알에서 깨어났어요!` : `${p.name}이(가) ${STAGES[stageOf(p.exp)][1]}(으)로 자랐어요!`, 3000);
+    }));
+    act.innerHTML = '⋯'; act.onclick = () => choose([
+      { label: '이름 바꾸기', run: async () => { const n = await textBox('새 이름', p.name); if (n && n.trim()) { p.name = n.trim().slice(0, 12); await persist('pet'); paintMini(); } } },
+      { label: '처음부터 다시 키우기', red: true, run: async () => { if (await confirmBox('지금 아이와 기록이 모두 사라져요.', '다시 키우기', true)) { state.pet = null; await persist('pet'); paintMini(); } } },
+    ]);
+    petCatchUp();
   }
 
   // ───────────────────────────────── 처음 시작
