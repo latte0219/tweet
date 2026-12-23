@@ -1630,15 +1630,15 @@
     const A = petActs(p)[act] || PET_ACT[act] || EGG_ACT.pat;
     const before = stageOf(p.exp);
     A.run(p.st); for (const k in p.st) p.st[k] = Math.max(0, Math.min(100, p.st[k]));
-    p.exp += who === 'char' ? 8 : 6;
+    p.exp += who === 'char' ? 4 : 6;
     p.log.push({ id: newId(), who, act, ts, note: note || '' });
     p.log = p.log.slice(-200);
     return stageOf(p.exp) > before;
   }
   // 그 사람이 돌보는 시간: 하루 3~4번, 날짜마다 정해진 시각 (실제 시간 기준)
-  function charSlots(dayStr) {
-    const n = 3 + hashN(dayStr + 'n', 2), wins = [[8, 11], [12, 15], [19, 23], [16, 18]];
-    return wins.slice(0, n).map(([a, b], i) => { const [Y, M, D] = dayStr.split('-').map(Number); const m = a * 60 + hashN(dayStr + i, (b - a) * 60); return new Date(Y, M - 1, D, Math.floor(m / 60), m % 60).getTime(); });
+  function charSlots(dayStr) {   // 2시간마다 한 번 이상: 0~2시, 2~4시, … 22~24시 칸마다 한 번씩
+    const wins = Array.from({ length: 12 }, (_, i) => [i * 2, i * 2 + 2]);
+    return wins.map(([a, b], i) => { const [Y, M, D] = dayStr.split('-').map(Number); const m = a * 60 + hashN(dayStr + i, (b - a) * 60); return new Date(Y, M - 1, D, Math.floor(m / 60), m % 60).getTime(); });
   }
   function pendingChar(p) {
     const out = [], now = Date.now();
@@ -1651,6 +1651,8 @@
   function charPick(p) {
     const egg = stageOf(p.exp) === 0, s = p.st;
     if (egg) return ['pat', 'warm', 'talk'][Math.floor(Math.random() * 3)];
+    const lastFeed = [...p.log].reverse().find((l) => l.act === 'feed');
+    if (s.hunger < 75 || !lastFeed || p.at - lastFeed.ts > 4 * 36e5) return 'feed';
     const low = Object.entries({ feed: s.hunger, play: s.joy, wash: s.clean }).sort((a, b) => a[1] - b[1])[0];
     return low[1] < 70 ? low[0] : (Math.random() < 0.5 ? 'pat' : 'play');
   }
@@ -1667,15 +1669,17 @@
       const r = await gen({
         system: sheetOf(),
         turns: [{ role: 'user', parts: [{ text: `[최근 대화]\n${dmTranscript(10)}\n\n너와 ${me}가 같이 키우는 "${p.name}"(${STAGES[stageOf(p.exp)][1]} 단계)을 네가 돌본 기록에 남길 한 줄 메모를 써 줘. 순서대로:\n` +
-          plan.map((x, i) => `${i + 1}. ${new Date(x.t).toLocaleString('ko-KR', { month: 'numeric', day: 'numeric', hour: 'numeric', minute: '2-digit' })} · ${(petActs(p)[x.act] || PET_ACT[x.act] || EGG_ACT.pat).label}`).join('\n') +
+          plan.slice(-6).map((x, i) => `${i + 1}. ${new Date(x.t).toLocaleString('ko-KR', { month: 'numeric', day: 'numeric', hour: 'numeric', minute: '2-digit' })} · ${(petActs(p)[x.act] || PET_ACT[x.act] || EGG_ACT.pat).label}`).join('\n') +
           `\n- 각 메모는 25자 안팎, 네 말투로. ${p.name}에게 하는 말이나 ${me}가 보라고 남기는 말 둘 다 좋아. 시간대에 맞게(아침·낮·밤).` }] }],
         schema: { type: 'OBJECT', properties: { notes: { type: 'ARRAY', items: { type: 'STRING' } } }, required: ['notes'] },
       });
       notes = r.notes || [];
     } catch {}
     let hatched = false;
-    plan.forEach((x, i) => { if (petDo(p, 'char', x.act, x.t, String(notes[i] || '').slice(0, 80))) hatched = true; p.charDone.push(x.key); });
-    p.charDone = p.charDone.slice(-20);
+    const TPL = { feed: ['밥 먹였어', '배고파 보여서 밥 줬어', '한 그릇 뚝딱이네'], play: ['좀 놀아 줬어', '같이 놀았어'], wash: ['씻겼어, 뽀송해', '목욕 끝'], pat: ['잠깐 쓰다듬어 줬어', '잘 있나 보고 왔어'], warm: ['품어 줬어', '따뜻하게 해 줬어'], talk: ['말 좀 걸어 봤어', '잘 자라라 했어'] };
+    const off = plan.length - notes.length;
+    plan.forEach((x, i) => { const n = notes[i - off] || (TPL[x.act] || TPL.pat)[hashN(x.key, 2)] || ''; if (petDo(p, 'char', x.act, x.t, String(n).slice(0, 80))) hatched = true; p.charDone.push(x.key); });
+    p.charDone = p.charDone.slice(-60);
     decay(p, Date.now());
     await persist('pet');
     petBusy = false;
