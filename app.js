@@ -1018,8 +1018,9 @@
     if (otherBusy) return;
     let next = 0; try { next = Number(localStorage.getItem('tl-othernext')) || 0; } catch {}
     const n = talkCount();
-    if (!next) { try { localStorage.setItem('tl-othernext', String(n + 5 + Math.floor(Math.random() * 4))); } catch {} return; }
-    if (n < next) return;
+    // 처음엔 이미 대화가 쌓여 있으면 바로 한 번 오게
+    if (!next && n < 5) { try { localStorage.setItem('tl-othernext', String(5 + Math.floor(Math.random() * 4))); } catch {} return; }
+    if (next && n < next) return;
     otherBusy = true;
     try { localStorage.setItem('tl-othernext', String(n + 5 + Math.floor(Math.random() * 4))); } catch {}
     try {
