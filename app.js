@@ -38,7 +38,7 @@
     ai: { keys: [''], model: '', backup: '', creativity: 1, maxMsgs: 3 },
     phone: { wall: '', contact: '', photo: '' },
   });
-  const state = { cfg: BLANK(), dms: [], feed: [], notes: { text: '', count: 0 }, memos: [], photos: [], events: [], sms: [], calls: [], others: [], shop: [], loc: null };
+  const state = { cfg: BLANK(), dms: [], feed: [], notes: { text: '', count: 0 }, memos: [], photos: [], events: [], sms: [], calls: [], others: [], shop: [], loc: null, web: [], vids: [] };
   async function loadState() {
     const [cfg, dms, feed, notes] = await Promise.all(['cfg', 'dms', 'feed', 'notes'].map(kvGet));
     state.cfg = deepMerge(BLANK(), cfg || {});
@@ -47,6 +47,8 @@
     state.notes = notes || { text: '', count: 0 };
     const [memos, photos, events, sms, calls, others, shop, loc] = await Promise.all(['memos', 'photos', 'events', 'sms', 'calls', 'others', 'shop', 'loc'].map(kvGet));
     state.shop = shop || []; state.loc = loc || null;
+    const [web, vids] = await Promise.all(['web', 'vids'].map(kvGet));
+    state.web = web || []; state.vids = vids || [];
     state.memos = memos || []; state.photos = photos || []; state.events = events || []; state.sms = sms || []; state.calls = calls || []; state.others = others || [];
   }
   const persist = (part) => kvSet(part, state[part]);
@@ -217,6 +219,8 @@
     const now = new Date();
     if (state.loc?.place) parts.push(`# 지금 네가 있는 곳 (${me}와 쓰는 커플 위치 앱에 보이는 것)\n${state.loc.place}${state.loc.area ? ' · ' + state.loc.area : ''} · ${state.loc.status === 'moving' ? '이동 중' : '머무는 중'} (${since(state.loc.ts)} 전 기준)`);
     if (state.shop.length) parts.push(`# 최근 네 온라인 주문\n` + state.shop.slice(-5).map((o) => `- ${o.item} (${o.status})`).join('\n'));
+    if (state.web.length) parts.push(`# 최근 네 검색 기록\n` + state.web.slice(-5).map((w) => `- ${w.q}`).join('\n'));
+    if (state.vids.length) parts.push(`# ${me}와 같이 쓰는 동영상 계정의 최근 기록\n` + state.vids.slice(-6).map((v) => `- ${v.who === 'user' ? me : '네'}가 봄: ${v.title}`).join('\n'));
     const soon = upcoming(14);
     if (soon.length) parts.push(`# ${me}의 캘린더 (다가오는 일정, 알고 있어도 자연스러운 것만 언급)\n` + soon.map((e) => `- ${e.date}${e.date === ymd(new Date()) ? ' (오늘)' : ''}: ${e.title}`).join('\n'));
     parts.push(`# 지금\n${dayName(now.getTime())} ${clock(now.getTime())}`);
@@ -796,7 +800,7 @@
     say('저장했어요'); drawSettings();
   };
   function backupOut() {
-    const data = JSON.stringify({ app: 'timeline', v: 1, at: Date.now(), cfg: { ...state.cfg, ai: { ...state.cfg.ai, keys: [] } }, dms: state.dms, feed: state.feed, notes: state.notes, memos: state.memos, photos: state.photos, events: state.events, sms: state.sms, calls: state.calls, others: state.others, shop: state.shop, loc: state.loc });
+    const data = JSON.stringify({ app: 'timeline', v: 1, at: Date.now(), cfg: { ...state.cfg, ai: { ...state.cfg.ai, keys: [] } }, dms: state.dms, feed: state.feed, notes: state.notes, memos: state.memos, photos: state.photos, events: state.events, sms: state.sms, calls: state.calls, others: state.others, shop: state.shop, loc: state.loc, web: state.web, vids: state.vids });
     const a = document.createElement('a');
     a.href = URL.createObjectURL(new Blob([data], { type: 'application/json' }));
     const d = new Date();
@@ -814,8 +818,8 @@
       const keep = state.cfg.ai.keys;
       state.cfg = deepMerge(BLANK(), j.cfg || {}); state.cfg.ai.keys = keep; state.cfg.setup = true;
       state.dms = j.dms || []; state.feed = j.feed || []; state.notes = j.notes || { text: '', count: 0 };
-      state.memos = j.memos || []; state.photos = j.photos || []; state.events = j.events || []; state.sms = j.sms || []; state.calls = j.calls || []; state.others = j.others || []; state.shop = j.shop || []; state.loc = j.loc || null;
-      await Promise.all(['cfg', 'dms', 'feed', 'notes', 'memos', 'photos', 'events', 'sms', 'calls', 'others', 'shop', 'loc'].map(persist));
+      state.memos = j.memos || []; state.photos = j.photos || []; state.events = j.events || []; state.sms = j.sms || []; state.calls = j.calls || []; state.others = j.others || []; state.shop = j.shop || []; state.loc = j.loc || null; state.web = j.web || []; state.vids = j.vids || [];
+      await Promise.all(['cfg', 'dms', 'feed', 'notes', 'memos', 'photos', 'events', 'sms', 'calls', 'others', 'shop', 'loc', 'web', 'vids'].map(persist));
       say('불러왔어요'); q('#meFace').innerHTML = face('mine', 'sm'); refresh();
     } catch { say('백업 파일이 아니에요', 3000); }
   }
@@ -834,6 +838,8 @@
     photo: '<svg viewBox="0 0 48 48"><circle cx="24" cy="15" r="6" fill="#ffcf4a"/><circle cx="33" cy="24" r="6" fill="#7ad36b"/><circle cx="24" cy="33" r="6" fill="#4aa8ff"/><circle cx="15" cy="24" r="6" fill="#ff6f8f"/><circle cx="24" cy="24" r="3" fill="#fff"/></svg>',
     shop: '<svg viewBox="0 0 48 48"><path d="M13 17h22l-2 21H15Z" fill="#fff"/><path d="M18 19v-4a6 6 0 0 1 12 0v4" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round"/><path d="M19 27c2 3 8 3 10 0" fill="none" stroke="#ff7a1a" stroke-width="2.6" stroke-linecap="round"/></svg>',
     loc: '<svg viewBox="0 0 48 48"><path d="M24 41s-11-11-11-19a11 11 0 0 1 22 0c0 8-11 19-11 19Z" fill="#fff"/><path d="M24 28s-5-3.2-5-6.4a2.6 2.6 0 0 1 5-1.2 2.6 2.6 0 0 1 5 1.2c0 3.2-5 6.4-5 6.4Z" fill="#ff4f8b"/></svg>',
+    web: '<svg viewBox="0 0 48 48"><circle cx="24" cy="24" r="14" fill="none" stroke="#fff" stroke-width="3"/><path d="M10 24h28M24 10c-5 4-5 24 0 28M24 10c5 4 5 24 0 28" fill="none" stroke="#fff" stroke-width="2.6"/></svg>',
+    vid: '<svg viewBox="0 0 48 48"><rect x="9" y="13" width="30" height="22" rx="6" fill="#fff"/><path d="M21 19v10l9-5Z" fill="#6a3df0"/></svg>',
     set: '<svg viewBox="0 0 48 48"><circle cx="24" cy="24" r="6" fill="none" stroke="#fff" stroke-width="3"/><path fill="none" stroke="#fff" stroke-width="3" stroke-linejoin="round" d="m37 26.5.2-2.5-.2-2.5 3.4-2.7-3.4-5.8-4 1.7a12 12 0 0 0-4.4-2.6l-.6-4.1h-6.8l-.6 4.1a12 12 0 0 0-4.4 2.6l-4-1.7-3.4 5.8 3.4 2.7-.2 2.5.2 2.5-3.4 2.7 3.4 5.8 4-1.7a12 12 0 0 0 4.4 2.6l.6 4.1h6.8l.6-4.1a12 12 0 0 0 4.4-2.6l4 1.7 3.4-5.8z"/></svg>',
   };
   const APPS = {
@@ -847,7 +853,9 @@
   };
   APPS.shop = { name: '쇼핑', bg: 'linear-gradient(160deg,#ffb259,#ff7a1a)', open: () => openMini('shop') };
   APPS.loc = { name: '위치', bg: 'linear-gradient(160deg,#ff8fb8,#ff4f8b)', open: () => openMini('loc') };
-  const HOME_GRID = ['memo', 'photo', 'cal', 'shop', 'loc'], DOCK = ['call', 'dm', 'tl', 'set'];
+  APPS.web = { name: '브라우저', bg: 'linear-gradient(160deg,#6fb1fc,#2a6df4)', open: () => openMini('web') };
+  APPS.vid = { name: '동영상', bg: 'linear-gradient(160deg,#b06cff,#6a3df0)', open: () => openMini('vid') };
+  const HOME_GRID = ['memo', 'photo', 'cal', 'shop', 'loc', 'web', 'vid'], DOCK = ['call', 'dm', 'tl', 'set'];
   function iconHTML(k) {
     const a = APPS[k];
     let inner = G[k] || '';
@@ -902,7 +910,7 @@
     paintMini();
   }
   function paintMini() {
-    const title = { memo: '메모', photo: '사진', cal: '캘린더', msg: '메시지', msgSeven: '', msgOther: '', phone: '전화', set: '설정', shop: '쇼핑', loc: '위치' }[mini];
+    const title = { memo: '메모', photo: '사진', cal: '캘린더', msg: '메시지', msgSeven: '', msgOther: '', phone: '전화', set: '설정', shop: '쇼핑', loc: '위치', web: '브라우저', vid: '동영상' }[mini];
     q('#miniTitle').textContent = title;
     const body = q('#miniBody'), act = q('#miniAct'), foot = q('#miniFoot'), left = q('#miniLeft');
     act.innerHTML = ''; act.onclick = null;
@@ -918,6 +926,8 @@
     if (mini === 'msgOther') otherThread(body);
     if (mini === 'shop') shopView(body, act);
     if (mini === 'loc') locView(body, act);
+    if (mini === 'web') webView(body, act);
+    if (mini === 'vid') vidView(body, act);
     if (mini === 'phone') phoneView(body, act);
     if (mini === 'memo') memoList(body, act);
     if (mini === 'photo') photoGrid(body, act);
@@ -1301,6 +1311,107 @@
       if (v == null || !v.trim()) return;
       state.loc = { ...(state.loc || {}), myPlace: v.trim().slice(0, 30) }; await persist('loc'); paintMini();
     };
+  }
+
+  // ───────────────────────────────── 브라우저 (세븐 계정으로 로그인 · 검색 기록)
+  let webBusy = false;
+  async function refreshWeb() {
+    if (webBusy) return;
+    webBusy = true; if (mini === 'web') paintMini();
+    try {
+      const me = state.cfg.me.name || '나';
+      const past = state.web.slice(-15).map((w) => w.q).join(' / ') || '(없음)';
+      const r = await gen({
+        system: sheetOf(),
+        turns: [{ role: 'user', parts: [{ text: `[최근 대화]\n${dmTranscript(16)}\n\n[이전 검색어]\n${past}\n\n` +
+          `네 계정이 로그인된 브라우저의 검색 기록에 최근 몇 시간 사이 새로 생긴 것을 4~6개 만들어 줘. 네 직업·취미·고민·최근 대화·일정과 맞아야 하고, 진짜 사람 검색 기록처럼 짧고 날것이게(오타, 띄어쓰기 생략도 가끔).\n` +
+          `- ${me}와 관련된 검색(선물, 데이트 장소, ${me}가 말한 것)도 한두 개 섞여도 좋아. 남이 보면 살짝 민망한 것도 가끔.\n- type 이 visit 이면 그 검색 후 들어간 페이지 제목(title).` }] }],
+        schema: { type: 'OBJECT', properties: { items: { type: 'ARRAY', items: { type: 'OBJECT', properties: { type: { type: 'STRING', enum: ['search', 'visit'] }, query: { type: 'STRING' }, title: { type: 'STRING' } }, required: ['type', 'query'] } } }, required: ['items'] },
+      });
+      const now = Date.now(), list = (r.items || []).slice(0, 6);
+      list.forEach((it, i) => state.web.push({ id: newId(), kind: it.type === 'visit' ? 'visit' : 'search', q: String(it.query).slice(0, 80), title: String(it.title || '').slice(0, 80), ts: now - (list.length - 1 - i) * (8 + Math.random() * 30) * 60000 }));
+      state.web = state.web.slice(-150);
+      try { localStorage.setItem('tl-webat', String(now)); } catch {}
+      await persist('web');
+    } catch (e) { say(e.message, 3200); }
+    webBusy = false; if (mini === 'web') paintMini();
+  }
+  const ICO_RELOAD = '<svg viewBox="0 0 24 24"><path d="M20 12a8 8 0 1 1-2.3-5.6M20 4v4.5h-4.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+  function webView(body, act) {
+    act.innerHTML = ICO_RELOAD; act.onclick = refreshWeb;
+    let at = 0; try { at = Number(localStorage.getItem('tl-webat')) || 0; } catch {}
+    if (!state.web.length && !webBusy && !at) refreshWeb();
+    const list = state.web.slice().sort((a, b) => b.ts - a.ts);
+    let html = `<div class="wtop"><div class="wacct">${contactFace('sm')}<span><b>${h(contactName())}</b> 계정으로 로그인됨</span></div><div class="wsearch">🔍 <span>검색어 또는 주소 입력</span></div></div>`;
+    if (webBusy) html += '<div class="writing">기록을 불러오는 중…</div>';
+    let day = '';
+    for (const w of list) {
+      const d = new Date(w.ts).toDateString() === new Date().toDateString() ? '오늘' : `${new Date(w.ts).getMonth() + 1}월 ${new Date(w.ts).getDate()}일`;
+      if (d !== day) { html += `<div class="wday">${d}</div>`; day = d; }
+      html += w.kind === 'visit'
+        ? `<div class="wrow"><span class="wic">🌐</span><div class="wb"><b>${h(w.title || w.q)}</b><span class="hd">${h(w.q)}</span></div><span class="hd">${clock(w.ts)}</span></div>`
+        : `<div class="wrow"><span class="wic">🔍</span><div class="wb"><b>${h(w.q)}</b></div><span class="hd">${clock(w.ts)}</span></div>`;
+    }
+    if (!list.length && !webBusy) html += '<div class="none">검색 기록이 없어요. ↻를 눌러 보세요.</div>';
+    body.innerHTML = html;
+  }
+
+  // ───────────────────────────────── 동영상 (둘이 같이 쓰는 계정)
+  let vidBusy = false, vidFilter = 'all';
+  const VCOL = ['#ff9a8b,#ff6a88', '#a18cd1,#fbc2eb', '#84fab0,#8fd3f4', '#f6d365,#fda085', '#5ee7df,#b490ca', '#c3cfe2,#7f8fa6', '#ff758c,#ff7eb3', '#43e97b,#38f9d7'];
+  async function refreshVid() {
+    if (vidBusy) return;
+    vidBusy = true; if (mini === 'vid') paintMini();
+    try {
+      const me = state.cfg.me.name || '나';
+      const past = state.vids.slice(-12).map((v) => `${v.who === 'user' ? me : '너'}: ${v.title}`).join('\n') || '(없음)';
+      const r = await gen({
+        system: sheetOf(),
+        turns: [{ role: 'user', parts: [{ text: `[최근 대화]\n${dmTranscript(14)}\n\n[같이 쓰는 동영상 계정의 최근 시청 기록]\n${past}\n\n` +
+          `${me}와 같이 쓰는 동영상 앱 계정에, 네가 최근에 본 영상을 2~4개 만들어 줘. 네 취미·일·기분·최근 대화와 어울리게, 진짜 있을 법한 제목과 채널 이름으로.\n` +
+          `- ${me}가 본 영상을 따라 본 것, ${me}가 좋아할 것 같아서 본 것도 가끔.\n- duration 은 "12:34" 형식, progress 는 끝까지 본 비율(0~100), emoji 는 썸네일을 나타내는 이모지 1개.` }] }],
+        schema: { type: 'OBJECT', properties: { videos: { type: 'ARRAY', items: { type: 'OBJECT', properties: { title: { type: 'STRING' }, channel: { type: 'STRING' }, duration: { type: 'STRING' }, progress: { type: 'INTEGER' }, emoji: { type: 'STRING' } }, required: ['title', 'channel'] } } }, required: ['videos'] },
+      });
+      const now = Date.now(), list = (r.videos || []).slice(0, 4);
+      list.forEach((v, i) => state.vids.push({ id: newId(), who: 'char', title: String(v.title).slice(0, 90), channel: String(v.channel || '').slice(0, 40), dur: /^\d{1,2}:\d{2}(:\d{2})?$/.test(v.duration || '') ? v.duration : `${3 + Math.floor(Math.random() * 20)}:${String(Math.floor(Math.random() * 60)).padStart(2, '0')}`, progress: Math.min(100, Math.max(3, v.progress | 0 || 60)), emoji: String(v.emoji || '🎬').slice(0, 4), col: VCOL[Math.floor(Math.random() * VCOL.length)], ts: now - (list.length - 1 - i) * (20 + Math.random() * 60) * 60000 }));
+      state.vids = state.vids.slice(-120);
+      try { localStorage.setItem('tl-vidat', String(now)); } catch {}
+      await persist('vids');
+    } catch (e) { say(e.message, 3200); }
+    vidBusy = false; if (mini === 'vid') paintMini();
+  }
+  function vidView(body, act) {
+    act.innerHTML = ICO_RELOAD; act.onclick = refreshVid;
+    let at = 0; try { at = Number(localStorage.getItem('tl-vidat')) || 0; } catch {}
+    if (!state.vids.length && !vidBusy && !at) refreshVid();
+    const list = state.vids.filter((v) => vidFilter === 'all' || v.who === vidFilter).slice().sort((a, b) => b.ts - a.ts);
+    body.innerHTML = `<div class="vacct">${contactFace('sm')}${face('mine', 'sm')}<span>${h(contactName())} · ${h(state.cfg.me.name || '나')} 같이 쓰는 계정</span></div>
+      <div class="vchips">${[['all', '전체'], ['char', contactName() + ' 시청'], ['user', '내 시청']].map(([k, l]) => `<button data-vf="${k}" class="${vidFilter === k ? 'on' : ''}">${h(l)}</button>`).join('')}<button id="vAdd">＋ 내가 본 영상</button></div>` +
+      (vidBusy ? '<div class="writing">시청 기록을 불러오는 중…</div>' : '') +
+      (list.length ? list.map((v) => `<button class="vrow" data-v="${v.id}"><span class="vthumb" style="background:linear-gradient(135deg,${v.col || VCOL[0]})"><em>${h(v.emoji)}</em><span class="vdur">${h(v.dur)}</span><span class="vprog"><i style="width:${v.progress}%"></i></span></span>
+          <div class="vb"><b>${h(v.title)}</b><span class="hd">${h(v.channel)}</span><span class="vwho ${v.who}">${v.who === 'user' ? '내가 봄' : h(contactName()) + ' 시청'} · ${since(v.ts)}</span></div></button>`).join('')
+        : vidBusy ? '' : '<div class="none">시청 기록이 없어요.</div>');
+    qa('[data-vf]', body).forEach((b) => (b.onclick = () => { vidFilter = b.dataset.vf; paintMini(); }));
+    q('#vAdd', body).onclick = async () => {
+      const t = await textBox('내가 본 영상 제목', '');
+      if (!t || !t.trim()) return;
+      state.vids.push({ id: newId(), who: 'user', title: t.trim().slice(0, 90), channel: '', dur: '', progress: 100, emoji: '▶️', col: VCOL[Math.floor(Math.random() * VCOL.length)], ts: Date.now() });
+      await persist('vids'); paintMini(); say(`${contactName()}도 보게 될 거예요`);
+    };
+    qa('.vrow', body).forEach((b) => {
+      b.onclick = () => vidOpen(b.dataset.v);
+      holdable(b, () => choose([{ label: '기록에서 삭제', red: true, run: async () => { state.vids = state.vids.filter((x) => x.id !== b.dataset.v); await persist('vids'); paintMini(); } }]));
+    });
+  }
+  function vidOpen(id) {
+    const v = state.vids.find((x) => x.id === id); if (!v) return;
+    openLayer('', (body) => {
+      body.innerHTML = `<div class="vplayer" style="background:linear-gradient(135deg,${v.col || VCOL[0]})"><em>${h(v.emoji)}</em><span class="vplay">▶</span><span class="vprog big"><i style="width:${v.progress}%"></i></span></div>
+        <div class="vinfo"><h2>${h(v.title)}</h2>${v.channel ? `<div class="hd">${h(v.channel)}</div>` : ''}
+        <div class="vwho ${v.who}" style="margin-top:10px">${v.who === 'user' ? '내가 본 영상' : `${h(contactName())} · ${since(v.ts)} 전 시청 · ${v.progress >= 95 ? '끝까지 봄' : `${v.progress}%까지 봄`}`}</div>
+        <button class="btn soft full" id="vShare">메시지로 이 영상 얘기하기</button></div>`;
+      q('#vShare', body).onclick = () => { layers.length = 0; q('#layer').hidden = true; q('#layer').classList.remove('onmini'); openMini('msgSeven'); setTimeout(() => { const t = q('#smsIn'); if (t) { t.value = `"${v.title}" 봤어?`; grow(t); t.focus(); } }, 60); };
+    });
   }
 
   // ───────────────────────────────── 처음 시작
