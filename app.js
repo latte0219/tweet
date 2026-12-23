@@ -1651,7 +1651,7 @@
   function charPick(p) {
     const egg = stageOf(p.exp) === 0, s = p.st;
     if (egg) return ['pat', 'warm', 'talk'][Math.floor(Math.random() * 3)];
-    const lastFeed = [...p.log].reverse().find((l) => l.act === 'feed');
+    const lastFeed = [...p.log].reverse().find((l) => l.act === 'feed' && l.who === 'char');   // 내가 줬어도 그 사람은 그 사람대로 챙긴다
     if (s.hunger < 75 || !lastFeed || p.at - lastFeed.ts > 4 * 36e5) return 'feed';
     const low = Object.entries({ feed: s.hunger, play: s.joy, wash: s.clean }).sort((a, b) => a[1] - b[1])[0];
     return low[1] < 70 ? low[0] : (Math.random() < 0.5 ? 'pat' : 'play');
