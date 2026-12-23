@@ -38,14 +38,15 @@
     ai: { keys: [''], model: '', backup: '', creativity: 1, maxMsgs: 3 },
     phone: { wall: '', contact: '', photo: '' },
   });
-  const state = { cfg: BLANK(), dms: [], feed: [], notes: { text: '', count: 0 }, memos: [], photos: [], events: [], sms: [], calls: [], others: [] };
+  const state = { cfg: BLANK(), dms: [], feed: [], notes: { text: '', count: 0 }, memos: [], photos: [], events: [], sms: [], calls: [], others: [], shop: [], loc: null };
   async function loadState() {
     const [cfg, dms, feed, notes] = await Promise.all(['cfg', 'dms', 'feed', 'notes'].map(kvGet));
     state.cfg = deepMerge(BLANK(), cfg || {});
     state.dms = dms || [];
     state.feed = feed || [];
     state.notes = notes || { text: '', count: 0 };
-    const [memos, photos, events, sms, calls, others] = await Promise.all(['memos', 'photos', 'events', 'sms', 'calls', 'others'].map(kvGet));
+    const [memos, photos, events, sms, calls, others, shop, loc] = await Promise.all(['memos', 'photos', 'events', 'sms', 'calls', 'others', 'shop', 'loc'].map(kvGet));
+    state.shop = shop || []; state.loc = loc || null;
     state.memos = memos || []; state.photos = photos || []; state.events = events || []; state.sms = sms || []; state.calls = calls || []; state.others = others || [];
   }
   const persist = (part) => kvSet(part, state[part]);
@@ -214,6 +215,8 @@
     if (state.notes.text) parts.push(`# 메모장 (${me}에 대해 적어 둔 것)\n${state.notes.text}`);
     if (c.voice || c.extra || c.persona) parts.push(`# 꼭 지킬 것\n- 위 설정에 적힌 말버릇, 호칭, 섞어 쓰는 외국어 표현 같은 특징을 DM·글·댓글 어디서든 살려서 써. 설정에서 '자주' 쓴다고 한 건 실제로 자주 써.\n- 지금까지의 대화 말투가 설정과 다르면 설정을 따른다.` + (c.extra ? `\n- ${me}의 부탁은 반드시 지킨다.` : ''));
     const now = new Date();
+    if (state.loc?.place) parts.push(`# 지금 네가 있는 곳 (${me}와 쓰는 커플 위치 앱에 보이는 것)\n${state.loc.place}${state.loc.area ? ' · ' + state.loc.area : ''} · ${state.loc.status === 'moving' ? '이동 중' : '머무는 중'} (${since(state.loc.ts)} 전 기준)`);
+    if (state.shop.length) parts.push(`# 최근 네 온라인 주문\n` + state.shop.slice(-5).map((o) => `- ${o.item} (${o.status})`).join('\n'));
     const soon = upcoming(14);
     if (soon.length) parts.push(`# ${me}의 캘린더 (다가오는 일정, 알고 있어도 자연스러운 것만 언급)\n` + soon.map((e) => `- ${e.date}${e.date === ymd(new Date()) ? ' (오늘)' : ''}: ${e.title}`).join('\n'));
     parts.push(`# 지금\n${dayName(now.getTime())} ${clock(now.getTime())}`);
@@ -676,7 +679,6 @@
       FIELD('char.aboutMe', '나에 대해 알려 주기', 'area', '(선택) 그 사람이 알고 있었으면 하는 내 이야기'),
     ]],
     ['SNS', [
-      FIELD('dmWith', 'DM을 주고받는 계정', 'acct'),
       FIELD('tone.official', '공계는 이런 분위기로', 'area', '비워 두면: 반듯하고 공식적인 말투, 사생활은 숨김'),
       FIELD('tone.secret', '비계는 이런 분위기로', 'area', '비워 두면: 꾸밈없는 혼잣말과 속마음'),
     ], true],
@@ -794,7 +796,7 @@
     say('저장했어요'); drawSettings();
   };
   function backupOut() {
-    const data = JSON.stringify({ app: 'timeline', v: 1, at: Date.now(), cfg: { ...state.cfg, ai: { ...state.cfg.ai, keys: [] } }, dms: state.dms, feed: state.feed, notes: state.notes, memos: state.memos, photos: state.photos, events: state.events, sms: state.sms, calls: state.calls, others: state.others });
+    const data = JSON.stringify({ app: 'timeline', v: 1, at: Date.now(), cfg: { ...state.cfg, ai: { ...state.cfg.ai, keys: [] } }, dms: state.dms, feed: state.feed, notes: state.notes, memos: state.memos, photos: state.photos, events: state.events, sms: state.sms, calls: state.calls, others: state.others, shop: state.shop, loc: state.loc });
     const a = document.createElement('a');
     a.href = URL.createObjectURL(new Blob([data], { type: 'application/json' }));
     const d = new Date();
@@ -812,8 +814,8 @@
       const keep = state.cfg.ai.keys;
       state.cfg = deepMerge(BLANK(), j.cfg || {}); state.cfg.ai.keys = keep; state.cfg.setup = true;
       state.dms = j.dms || []; state.feed = j.feed || []; state.notes = j.notes || { text: '', count: 0 };
-      state.memos = j.memos || []; state.photos = j.photos || []; state.events = j.events || []; state.sms = j.sms || []; state.calls = j.calls || []; state.others = j.others || [];
-      await Promise.all(['cfg', 'dms', 'feed', 'notes', 'memos', 'photos', 'events', 'sms', 'calls', 'others'].map(persist));
+      state.memos = j.memos || []; state.photos = j.photos || []; state.events = j.events || []; state.sms = j.sms || []; state.calls = j.calls || []; state.others = j.others || []; state.shop = j.shop || []; state.loc = j.loc || null;
+      await Promise.all(['cfg', 'dms', 'feed', 'notes', 'memos', 'photos', 'events', 'sms', 'calls', 'others', 'shop', 'loc'].map(persist));
       say('불러왔어요'); q('#meFace').innerHTML = face('mine', 'sm'); refresh();
     } catch { say('백업 파일이 아니에요', 3000); }
   }
@@ -830,6 +832,8 @@
     call: '<svg viewBox="0 0 48 48"><path fill="#fff" d="M15.2 9h4.6l2.6 7.2-3.6 2.3a19.6 19.6 0 0 0 10.7 10.7l2.3-3.6 7.2 2.6v4.6a3.6 3.6 0 0 1-3.9 3.6A28 28 0 0 1 11.6 12.9 3.6 3.6 0 0 1 15.2 9Z"/></svg>',
     memo: '<svg viewBox="0 0 48 48"><rect x="11" y="9" width="26" height="30" rx="4" fill="#fff"/><path d="M16 18h16M16 24h16M16 30h10" stroke="#e8b923" stroke-width="2.6" stroke-linecap="round"/></svg>',
     photo: '<svg viewBox="0 0 48 48"><circle cx="24" cy="15" r="6" fill="#ffcf4a"/><circle cx="33" cy="24" r="6" fill="#7ad36b"/><circle cx="24" cy="33" r="6" fill="#4aa8ff"/><circle cx="15" cy="24" r="6" fill="#ff6f8f"/><circle cx="24" cy="24" r="3" fill="#fff"/></svg>',
+    shop: '<svg viewBox="0 0 48 48"><path d="M13 17h22l-2 21H15Z" fill="#fff"/><path d="M18 19v-4a6 6 0 0 1 12 0v4" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round"/><path d="M19 27c2 3 8 3 10 0" fill="none" stroke="#ff7a1a" stroke-width="2.6" stroke-linecap="round"/></svg>',
+    loc: '<svg viewBox="0 0 48 48"><path d="M24 41s-11-11-11-19a11 11 0 0 1 22 0c0 8-11 19-11 19Z" fill="#fff"/><path d="M24 28s-5-3.2-5-6.4a2.6 2.6 0 0 1 5-1.2 2.6 2.6 0 0 1 5 1.2c0 3.2-5 6.4-5 6.4Z" fill="#ff4f8b"/></svg>',
     set: '<svg viewBox="0 0 48 48"><circle cx="24" cy="24" r="6" fill="none" stroke="#fff" stroke-width="3"/><path fill="none" stroke="#fff" stroke-width="3" stroke-linejoin="round" d="m37 26.5.2-2.5-.2-2.5 3.4-2.7-3.4-5.8-4 1.7a12 12 0 0 0-4.4-2.6l-.6-4.1h-6.8l-.6 4.1a12 12 0 0 0-4.4 2.6l-4-1.7-3.4 5.8 3.4 2.7-.2 2.5.2 2.5-3.4 2.7 3.4 5.8 4-1.7a12 12 0 0 0 4.4 2.6l.6 4.1h6.8l.6-4.1a12 12 0 0 0 4.4-2.6l4 1.7 3.4-5.8z"/></svg>',
   };
   const APPS = {
@@ -841,12 +845,14 @@
     cal: { name: '캘린더', bg: '#fff', open: () => openMini('cal') },
     set: { name: '설정', bg: 'linear-gradient(160deg,#a5adb8,#6b7480)', open: () => openMini('set') },
   };
-  const HOME_GRID = ['memo', 'photo', 'cal'], DOCK = ['call', 'dm', 'tl', 'set'];
+  APPS.shop = { name: '쇼핑', bg: 'linear-gradient(160deg,#ffb259,#ff7a1a)', open: () => openMini('shop') };
+  APPS.loc = { name: '위치', bg: 'linear-gradient(160deg,#ff8fb8,#ff4f8b)', open: () => openMini('loc') };
+  const HOME_GRID = ['memo', 'photo', 'cal', 'shop', 'loc'], DOCK = ['call', 'dm', 'tl', 'set'];
   function iconHTML(k) {
     const a = APPS[k];
     let inner = G[k] || '';
     if (k === 'cal') { const d = new Date(); inner = `<div class="calic"><b>${'일월화수목금토'[d.getDay()]}요일</b><span>${d.getDate()}</span></div>`; }
-    const badge = k === 'dm' ? unreadSMS() + unreadOthers('sms') : k === 'tl' ? unreadDM() : k === 'call' ? unreadOthers('call') : 0;
+    const badge = k === 'dm' ? unreadSMS() + unreadOthers('sms') : k === 'call' ? unreadOthers('call') : 0;
     return `<button class="appic" data-app="${k}"><span class="ic" style="background:${a.bg}">${inner}${badge ? `<i class="bdg">${badge > 99 ? '99+' : badge}</i>` : ''}</span><span class="nm">${h(a.name)}</span></button>`;
   }
   function unreadDM() {
@@ -896,7 +902,7 @@
     paintMini();
   }
   function paintMini() {
-    const title = { memo: '메모', photo: '사진', cal: '캘린더', msg: '메시지', msgSeven: '', msgOther: '', phone: '전화', set: '설정' }[mini];
+    const title = { memo: '메모', photo: '사진', cal: '캘린더', msg: '메시지', msgSeven: '', msgOther: '', phone: '전화', set: '설정', shop: '쇼핑', loc: '위치' }[mini];
     q('#miniTitle').textContent = title;
     const body = q('#miniBody'), act = q('#miniAct'), foot = q('#miniFoot'), left = q('#miniLeft');
     act.innerHTML = ''; act.onclick = null;
@@ -910,6 +916,8 @@
     if (mini === 'msg') msgList(body, act);
     if (mini === 'msgSeven') msgView(body, act, foot);
     if (mini === 'msgOther') otherThread(body);
+    if (mini === 'shop') shopView(body, act);
+    if (mini === 'loc') locView(body, act);
     if (mini === 'phone') phoneView(body, act);
     if (mini === 'memo') memoList(body, act);
     if (mini === 'photo') photoGrid(body, act);
@@ -1191,6 +1199,108 @@
       { label: '고치기', run: async () => { const v = await textBox('일정 고치기', e.title); if (v && v.trim()) { e.title = v.trim(); await persist('events'); paintMini(); } } },
       { label: '일정 삭제', red: true, run: async () => { state.events = state.events.filter((x) => x.id !== id); await persist('events'); paintMini(); } },
     ]);
+  }
+
+  // ───────────────────────────────── 쇼핑 (그 사람의 주문 내역)
+  const SHOP_STEPS = ['결제완료', '상품준비', '배송중', '배송완료'];
+  let shopBusy = false;
+  async function refreshShop() {
+    if (shopBusy) return;
+    shopBusy = true; if (mini === 'shop') paintMini();
+    try {
+      const me = state.cfg.me.name || '나', c = state.cfg.char;
+      const past = state.shop.slice(-12).map((o) => `${o.item} (${o.status})`).join(', ') || '(없음)';
+      const r = await gen({
+        system: sheetOf(),
+        turns: [{ role: 'user', parts: [{ text: `[최근 대화]\n${dmTranscript(14)}\n\n[이미 있는 주문]\n${past}\n\n` +
+          `지금 네 온라인 쇼핑 주문 내역에 새로 생긴 주문을 1~3개 정해 줘. ${c.name || '너'}의 성격·직업·취미·요즘 일상에 딱 맞는, 진짜 살 법한 물건으로.\n` +
+          `- 가끔(세 번에 한 번 정도)은 ${me}에게 줄 선물로 보이는 것도 섞어 (티 나지 않게, note 에 살짝 힌트).\n- price 는 원화 정수, emoji 는 물건을 나타내는 이모지 1개, status 는 결제완료/상품준비/배송중/배송완료 중 하나.` }] }],
+        schema: { type: 'OBJECT', properties: { orders: { type: 'ARRAY', items: { type: 'OBJECT', properties: { item: { type: 'STRING' }, option: { type: 'STRING' }, price: { type: 'INTEGER' }, emoji: { type: 'STRING' }, status: { type: 'STRING', enum: SHOP_STEPS }, note: { type: 'STRING' } }, required: ['item', 'price', 'status'] } } }, required: ['orders'] },
+      });
+      const now = Date.now();
+      (r.orders || []).slice(0, 3).forEach((o, i) => state.shop.push({ id: newId(), item: String(o.item).slice(0, 60), option: String(o.option || '').slice(0, 40), price: Math.max(0, o.price | 0), emoji: String(o.emoji || '📦').slice(0, 4), status: SHOP_STEPS.includes(o.status) ? o.status : '결제완료', note: String(o.note || '').slice(0, 80), ts: now - i * 3600000 * (1 + Math.random() * 20) }));
+      // 오래된 주문은 하나씩 배송이 진행되게
+      state.shop.forEach((o) => { const k = SHOP_STEPS.indexOf(o.status); if (k < 3 && now - o.ts > 6 * 3600000) o.status = SHOP_STEPS[Math.min(3, k + 1)]; });
+      state.shop = state.shop.slice(-80);
+      try { localStorage.setItem('tl-shopat', String(now)); } catch {}
+      await persist('shop');
+    } catch (e) { say(e.message, 3200); }
+    shopBusy = false; if (mini === 'shop') paintMini();
+  }
+  const won = (n) => '₩' + Number(n || 0).toLocaleString('ko-KR');
+  function shopView(body, act) {
+    act.innerHTML = '<svg viewBox="0 0 24 24"><path d="M20 12a8 8 0 1 1-2.3-5.6M20 4v4.5h-4.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+    act.onclick = refreshShop;
+    let at = 0; try { at = Number(localStorage.getItem('tl-shopat')) || 0; } catch {}
+    if (!state.shop.length && !shopBusy && !at) { refreshShop(); }
+    const list = state.shop.slice().sort((a, b) => b.ts - a.ts);
+    body.innerHTML = `<div class="shopacct">${contactFace('sm')}<div><b>${h(contactName())}</b><span class="hd">님의 주문 내역</span></div></div>` +
+      (shopBusy ? '<div class="writing">주문 내역을 불러오는 중…</div>' : '') +
+      (list.length ? list.map((o) => `<button class="order" data-o="${o.id}"><span class="othumb">${h(o.emoji)}</span><div class="obody"><span class="ostat s${SHOP_STEPS.indexOf(o.status)}">${h(o.status)}</span><b>${h(o.item)}</b>${o.option ? `<span class="hd">${h(o.option)}</span>` : ''}<span class="oprice">${won(o.price)}</span></div><span class="hd">${since(o.ts)}</span></button>`).join('')
+        : shopBusy ? '' : '<div class="none">주문 내역이 없어요. 오른쪽 위 ↻를 눌러 보세요.</div>');
+    qa('.order', body).forEach((b) => (b.onclick = () => orderView(b.dataset.o)));
+  }
+  function orderView(id) {
+    const o = state.shop.find((x) => x.id === id); if (!o) return;
+    openLayer('주문 상세', (body) => {
+      const k = SHOP_STEPS.indexOf(o.status);
+      body.innerHTML = `<div class="odetail"><span class="othumb big">${h(o.emoji)}</span><h2>${h(o.item)}</h2>${o.option ? `<div class="hd">${h(o.option)}</div>` : ''}<div class="oprice big">${won(o.price)}</div>
+        <div class="track">${SHOP_STEPS.map((st, i) => `<div class="tstep ${i <= k ? 'done' : ''}"><i></i><span>${st}</span></div>`).join('')}</div>
+        <div class="orow"><span class="hd">주문일</span><span>${new Date(o.ts).getFullYear()}.${new Date(o.ts).getMonth() + 1}.${new Date(o.ts).getDate()}</span></div>
+        <div class="orow"><span class="hd">주문자</span><span>${h(contactName())}</span></div>
+        ${o.note ? `<div class="onote">💬 ${h(o.note)}</div>` : ''}</div>`;
+    });
+  }
+
+  // ───────────────────────────────── 위치 (커플 위치 공유)
+  let locBusy = false;
+  async function refreshLoc() {
+    if (locBusy) return;
+    locBusy = true; if (mini === 'loc') paintMini();
+    try {
+      const me = state.cfg.me.name || '나';
+      const prev = state.loc?.place ? `${state.loc.place} (${state.loc.area || ''}, ${since(state.loc.ts)} 전)` : '(없음)';
+      const r = await gen({
+        system: sheetOf(),
+        turns: [{ role: 'user', parts: [{ text: `[최근 대화]\n${dmTranscript(16)}\n\n[직전에 공유된 네 위치]\n${prev}\n\n[${me}의 위치] ${state.loc?.myPlace || '집'}\n\n` +
+          `${me}와 쓰는 커플 위치 공유 앱에 지금 네 위치가 어떻게 보일지 정해 줘. 지금 시각, 네 직업과 생활 패턴, 최근 대화에서 말한 일정과 어긋나지 않게.\n` +
+          `- place: 장소 이름(가게·건물 이름처럼 구체적으로), area: 동네/지역, status: stay(머무는 중) 또는 moving(이동 중), battery: 1~100, distanceKm: ${me}와의 거리(km, 소수 한 자리),\n- history: 오늘 들렀던 곳 2~4개 (time 은 HH:MM, 시간순, 지금 장소 포함)` }] }],
+        schema: { type: 'OBJECT', properties: { place: { type: 'STRING' }, area: { type: 'STRING' }, status: { type: 'STRING', enum: ['stay', 'moving'] }, battery: { type: 'INTEGER' }, distanceKm: { type: 'NUMBER' }, history: { type: 'ARRAY', items: { type: 'OBJECT', properties: { time: { type: 'STRING' }, place: { type: 'STRING' } }, required: ['time', 'place'] } } }, required: ['place', 'status'] },
+        temp: 0.9,
+      });
+      state.loc = { ...(state.loc || {}), place: String(r.place || '').slice(0, 40), area: String(r.area || '').slice(0, 30), status: r.status === 'moving' ? 'moving' : 'stay', battery: Math.min(100, Math.max(1, r.battery | 0 || 60)), dist: Math.max(0, Number(r.distanceKm) || 0), history: (r.history || []).slice(0, 5).map((x) => ({ time: String(x.time).slice(0, 5), place: String(x.place).slice(0, 40) })), ts: Date.now() };
+      await persist('loc');
+    } catch (e) { say(e.message, 3200); }
+    locBusy = false; if (mini === 'loc') paintMini();
+  }
+  function hashN(str, mod) { let x = 0; for (const ch of String(str)) x = (x * 31 + ch.charCodeAt(0)) >>> 0; return x % mod; }
+  function locView(body, act) {
+    act.innerHTML = '<svg viewBox="0 0 24 24"><path d="M20 12a8 8 0 1 1-2.3-5.6M20 4v4.5h-4.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+    act.onclick = refreshLoc;
+    const L = state.loc || {};
+    if ((!L.ts || Date.now() - L.ts > 60 * 60000) && !locBusy) setTimeout(refreshLoc, 50);   // 1시간 지나면 새로
+    const mx = 70 + hashN(L.place || 'x', 220), my = 60 + hashN((L.place || 'x') + 'y', 150);
+    const ux = 60 + hashN(L.myPlace || '집', 90), uy = 190 + hashN((L.myPlace || '집') + 'q', 70);
+    const near = L.dist != null && L.dist < 0.3;
+    body.innerHTML = `<div class="map"><svg viewBox="0 0 360 300" preserveAspectRatio="xMidYMid slice">
+        <rect width="360" height="300" class="m-bg"/><path d="M-10 230 C 80 200, 140 260, 220 220 S 330 160, 380 190" class="m-river"/>
+        <rect x="236" y="34" width="96" height="70" rx="14" class="m-park"/><rect x="24" y="22" width="70" height="46" rx="8" class="m-blk"/><rect x="120" y="120" width="80" height="54" rx="8" class="m-blk"/><rect x="250" y="236" width="80" height="44" rx="8" class="m-blk"/>
+        <path d="M0 96 H360 M0 186 H360 M108 0 V300 M222 0 V300" class="m-road"/><path d="M0 40 L360 280" class="m-road2"/>
+        ${near ? '' : `<line x1="${ux}" y1="${uy}" x2="${mx}" y2="${my}" class="m-line"/>`}
+      </svg>
+      <div class="pin you" style="left:${(ux / 360) * 100}%;top:${(uy / 300) * 100}%">${face('mine', 'sm')}</div>
+      <div class="pin him ${L.status === 'moving' ? 'moving' : ''}" style="left:${(mx / 360) * 100}%;top:${(my / 300) * 100}%">${contactFace('sm')}</div>
+      ${L.dist != null && !near ? `<div class="mdist">${L.dist < 1 ? Math.round(L.dist * 1000) + 'm' : L.dist.toFixed(1) + 'km'}</div>` : ''}${near ? '<div class="mdist near">같이 있어요 💞</div>' : ''}</div>
+      <div class="lcard">${contactFace()}<div class="lbody"><b>${h(contactName())}</b><span>${locBusy && !L.place ? '위치 확인 중…' : `${h(L.place || '알 수 없음')}${L.area ? ' · ' + h(L.area) : ''}`}</span>
+        <span class="hd">${L.status === 'moving' ? '이동 중' : '머무는 중'} · ${L.ts ? since(L.ts) + ' 전 업데이트' : ''}${locBusy && L.place ? ' · 새로고침 중…' : ''}</span></div>
+        <div class="batt"><span class="bbar"><i style="width:${L.battery || 0}%" class="${(L.battery || 0) <= 20 ? 'low' : ''}"></i></span>${L.battery || '--'}%</div></div>
+      ${(L.history || []).length ? `<div class="ltitle">오늘 다녀간 곳</div>${L.history.map((x, i) => `<div class="lrow"><i class="${i === L.history.length - 1 ? 'now' : ''}"></i><span class="hd">${h(x.time)}</span><span>${h(x.place)}</span></div>`).join('')}` : ''}
+      <button class="lcard me" id="myPlace">${face('mine')}<div class="lbody"><b>나</b><span>${h(L.myPlace || '집')}</span><span class="hd">눌러서 내 위치 이름 바꾸기</span></div></button>`;
+    q('#myPlace', body).onclick = async () => {
+      const v = await textBox('지금 내 위치', L.myPlace || '집');
+      if (v == null || !v.trim()) return;
+      state.loc = { ...(state.loc || {}), myPlace: v.trim().slice(0, 30) }; await persist('loc'); paintMini();
+    };
   }
 
   // ───────────────────────────────── 처음 시작
