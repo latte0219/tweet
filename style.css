@@ -460,3 +460,54 @@ input[type=range] { width: 100%; }
   .yt-tx > span:not(.vwho), .yt-dots, .yt-sub, .yt-me div span, .yt-mini > span { color: #aaa; }
   .yt-nav, .yt-list, .yt-next { border-color: rgba(255,255,255,.12); }
 }
+
+/* 썰판 (익명 게시판, 판 느낌) */
+.pn-top { display: flex; align-items: center; gap: 8px; padding: 4px 14px 10px; border-bottom: 2px solid #e8263c; }
+.pn-logo { font-size: 24px; font-weight: 900; color: #e8263c; letter-spacing: -1px; }
+.pn-logo b { background: #e8263c; color: #fff; border-radius: 6px; padding: 0 4px; margin-left: 1px; }
+.pn-sub { flex: 1; font-size: 12.5px; color: #888; }
+.pn-re { width: 34px; height: 34px; color: #e8263c; display: flex; align-items: center; justify-content: center; } .pn-re svg { width: 22px; height: 22px; }
+.pn-tabs { display: flex; border-bottom: 1px solid var(--rule); overflow-x: auto; }
+.pn-tabs button { flex: 1 0 auto; padding: 12px 12px 10px; font-size: 14.5px; font-weight: 600; color: #777; border-bottom: 2.5px solid transparent; white-space: nowrap; }
+.pn-tabs button.on { color: var(--fg); font-weight: 800; border-bottom-color: #e8263c; }
+.pn-19 { display: inline-flex; align-items: center; justify-content: center; width: 18px; height: 18px; border-radius: 50%; border: 1.6px solid #e8263c; color: #e8263c; font-size: 9.5px; font-weight: 900; font-style: normal; margin-right: 5px; vertical-align: 1px; }
+.pn-19.big { width: 64px; height: 64px; font-size: 26px; border-width: 4px; margin: 0; }
+.pn-gate { display: flex; flex-direction: column; align-items: center; gap: 10px; padding: 60px 30px; text-align: center; }
+.pn-gate b { font-size: 17px; margin-top: 8px; } .pn-gate span { font-size: 13.5px; color: #888; } .pn-gate .btn { margin-top: 14px; padding: 12px 26px; }
+.pn-best { margin: 12px 14px 4px; border: 1px solid #f3c6cc; border-radius: 12px; overflow: hidden; }
+.pn-bh { padding: 10px 14px; font-weight: 800; font-size: 14.5px; background: #fff3f4; color: #e8263c; }
+.pn-brow { display: flex; align-items: center; gap: 10px; width: 100%; text-align: left; padding: 10px 14px; border-top: 1px solid #fbe3e6; font-size: 14px; }
+.pn-brow em { font-style: normal; font-weight: 900; color: #e8263c; width: 14px; }
+.pn-brow span { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pn-brow i { font-style: normal; color: #e8263c; font-size: 12.5px; font-weight: 700; }
+.pn-row { display: flex; gap: 12px; align-items: center; width: 100%; text-align: left; padding: 13px 16px; border-bottom: 1px solid var(--rule); -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+.pn-rb { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 4px; }
+.pn-rb b { font-size: 15.5px; font-weight: 600; line-height: 1.38; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.pn-tag { display: inline-block; font-size: 11.5px; font-weight: 700; color: #e8263c; margin-right: 5px; }
+.pn-tag::before { content: '['; } .pn-tag::after { content: ']'; }
+.pn-pre { font-size: 13px; color: #888; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pn-m { font-size: 12px; color: #999; }
+.pn-cc { flex: none; width: 46px; height: 46px; border-radius: 8px; background: #f6f6f6; display: flex; flex-direction: column; align-items: center; justify-content: center; font-weight: 800; color: #e8263c; font-size: 15px; line-height: 1.1; }
+.pn-cc small { font-size: 10px; font-weight: 500; color: #999; }
+.pn-art { padding: 14px 16px 18px; border-bottom: 8px solid var(--tint); }
+.pn-bn { font-size: 12.5px; font-weight: 700; color: #e8263c; }
+.pn-art h2 { font-size: 19px; line-height: 1.4; margin: 6px 0 8px; }
+.pn-body { margin: 18px 0 22px; font-size: 15.5px; line-height: 1.75; white-space: pre-wrap; word-break: break-word; }
+.pn-vote { display: flex; justify-content: center; gap: 10px; }
+.pn-vote button { padding: 10px 18px; border-radius: 22px; border: 1.5px solid #ddd; font-size: 14px; font-weight: 700; }
+.pn-vote button.on { border-color: #e8263c; color: #e8263c; background: #fff3f4; }
+.pn-ct { padding: 14px 16px 6px; font-weight: 800; font-size: 15px; }
+.pn-c { padding: 12px 16px; border-bottom: 1px solid var(--rule); }
+.pn-c.best { background: #fff8f8; }
+.pn-ch { display: flex; align-items: center; gap: 7px; font-size: 12.5px; color: #999; }
+.pn-ch b { color: var(--fg); font-weight: 700; font-size: 13.5px; } .pn-ch b.me { color: #e8263c; }
+.pn-bb { font-style: normal; font-size: 10px; font-weight: 900; color: #fff; background: #e8263c; padding: 1px 5px; border-radius: 4px; }
+.pn-c p { margin: 5px 0 6px; font-size: 14.5px; line-height: 1.5; white-space: pre-wrap; word-break: break-word; }
+.pn-cl { font-size: 12px; color: #999; }
+.pn-write { display: flex; gap: 8px; padding: 8px 12px calc(var(--bot) + 8px); border-top: 1px solid var(--rule); background: var(--bg); }
+.pn-write input { flex: 1; min-width: 0; height: 40px; border-radius: 20px; border: 1px solid #ddd; padding: 0 14px; font-size: 16px; background: var(--tint); color: var(--fg); }
+.pn-write button { color: #fff; background: #e8263c; border-radius: 20px; padding: 0 16px; font-weight: 700; }
+@media (prefers-color-scheme: dark) {
+  .pn-best { border-color: #5a2a30; } .pn-bh, .pn-c.best, .pn-vote button.on { background: #2a1216; } .pn-brow { border-color: #3a1c20; }
+  .pn-cc { background: #1c1c1e; } .pn-vote button, .pn-write input { border-color: #3a3a3c; }
+}

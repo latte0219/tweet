@@ -38,7 +38,7 @@
     ai: { keys: [''], model: '', backup: '', creativity: 1, maxMsgs: 3 },
     phone: { wall: '', contact: '', photo: '' },
   });
-  const state = { cfg: BLANK(), dms: [], feed: [], notes: { text: '', count: 0 }, memos: [], photos: [], events: [], sms: [], calls: [], others: [], shop: [], loc: null, web: [], vids: [] };
+  const state = { cfg: BLANK(), dms: [], feed: [], notes: { text: '', count: 0 }, memos: [], photos: [], events: [], sms: [], calls: [], others: [], shop: [], loc: null, web: [], vids: [], gossip: [] };
   async function loadState() {
     const [cfg, dms, feed, notes] = await Promise.all(['cfg', 'dms', 'feed', 'notes'].map(kvGet));
     state.cfg = deepMerge(BLANK(), cfg || {});
@@ -47,8 +47,8 @@
     state.notes = notes || { text: '', count: 0 };
     const [memos, photos, events, sms, calls, others, shop, loc] = await Promise.all(['memos', 'photos', 'events', 'sms', 'calls', 'others', 'shop', 'loc'].map(kvGet));
     state.shop = shop || []; state.loc = loc || null;
-    const [web, vids] = await Promise.all(['web', 'vids'].map(kvGet));
-    state.web = web || []; state.vids = vids || [];
+    const [web, vids, gossip] = await Promise.all(['web', 'vids', 'gossip'].map(kvGet));
+    state.web = web || []; state.vids = vids || []; state.gossip = gossip || [];
     state.memos = memos || []; state.photos = photos || []; state.events = events || []; state.sms = sms || []; state.calls = calls || []; state.others = others || [];
   }
   const persist = (part) => kvSet(part, state[part]);
@@ -220,6 +220,8 @@
     if (state.loc?.place) parts.push(`# 지금 네가 있는 곳 (${me}와 쓰는 커플 위치 앱에 보이는 것)\n${state.loc.place}${state.loc.area ? ' · ' + state.loc.area : ''} · ${state.loc.status === 'moving' ? '이동 중' : '머무는 중'} (${since(state.loc.ts)} 전 기준)`);
     if (state.shop.length) parts.push(`# 최근 네 온라인 주문\n` + state.shop.slice(-5).map((o) => `- ${o.item} (${o.status})`).join('\n'));
     if (state.web.length) parts.push(`# 최근 네 검색 기록\n` + state.web.slice(-5).map((w) => `- ${w.q}`).join('\n'));
+    const gs = state.gossip.filter((g) => g.board === 'two').slice(-3);
+    if (gs.length) parts.push(`# 요즘 익명 게시판에 도는 너희 얘기 (네가 봤을 수도, 못 봤을 수도)\n` + gs.map((g) => `- ${g.title}`).join('\n'));
     if (state.vids.length) parts.push(`# ${me}와 같이 쓰는 동영상 계정의 최근 기록\n` + state.vids.slice(-6).map((v) => `- ${v.who === 'user' ? me : '네'}가 봄: ${v.title}`).join('\n'));
     const soon = upcoming(14);
     if (soon.length) parts.push(`# ${me}의 캘린더 (다가오는 일정, 알고 있어도 자연스러운 것만 언급)\n` + soon.map((e) => `- ${e.date}${e.date === ymd(new Date()) ? ' (오늘)' : ''}: ${e.title}`).join('\n'));
@@ -800,7 +802,7 @@
     say('저장했어요'); drawSettings();
   };
   function backupOut() {
-    const data = JSON.stringify({ app: 'timeline', v: 1, at: Date.now(), cfg: { ...state.cfg, ai: { ...state.cfg.ai, keys: [] } }, dms: state.dms, feed: state.feed, notes: state.notes, memos: state.memos, photos: state.photos, events: state.events, sms: state.sms, calls: state.calls, others: state.others, shop: state.shop, loc: state.loc, web: state.web, vids: state.vids });
+    const data = JSON.stringify({ app: 'timeline', v: 1, at: Date.now(), cfg: { ...state.cfg, ai: { ...state.cfg.ai, keys: [] } }, dms: state.dms, feed: state.feed, notes: state.notes, memos: state.memos, photos: state.photos, events: state.events, sms: state.sms, calls: state.calls, others: state.others, shop: state.shop, loc: state.loc, web: state.web, vids: state.vids, gossip: state.gossip });
     const a = document.createElement('a');
     a.href = URL.createObjectURL(new Blob([data], { type: 'application/json' }));
     const d = new Date();
@@ -818,8 +820,8 @@
       const keep = state.cfg.ai.keys;
       state.cfg = deepMerge(BLANK(), j.cfg || {}); state.cfg.ai.keys = keep; state.cfg.setup = true;
       state.dms = j.dms || []; state.feed = j.feed || []; state.notes = j.notes || { text: '', count: 0 };
-      state.memos = j.memos || []; state.photos = j.photos || []; state.events = j.events || []; state.sms = j.sms || []; state.calls = j.calls || []; state.others = j.others || []; state.shop = j.shop || []; state.loc = j.loc || null; state.web = j.web || []; state.vids = j.vids || [];
-      await Promise.all(['cfg', 'dms', 'feed', 'notes', 'memos', 'photos', 'events', 'sms', 'calls', 'others', 'shop', 'loc', 'web', 'vids'].map(persist));
+      state.memos = j.memos || []; state.photos = j.photos || []; state.events = j.events || []; state.sms = j.sms || []; state.calls = j.calls || []; state.others = j.others || []; state.shop = j.shop || []; state.loc = j.loc || null; state.web = j.web || []; state.vids = j.vids || []; state.gossip = j.gossip || [];
+      await Promise.all(['cfg', 'dms', 'feed', 'notes', 'memos', 'photos', 'events', 'sms', 'calls', 'others', 'shop', 'loc', 'web', 'vids', 'gossip'].map(persist));
       say('불러왔어요'); q('#meFace').innerHTML = face('mine', 'sm'); refresh();
     } catch { say('백업 파일이 아니에요', 3000); }
   }
@@ -840,6 +842,7 @@
     loc: '<svg viewBox="0 0 48 48"><path d="M24 41s-11-11-11-19a11 11 0 0 1 22 0c0 8-11 19-11 19Z" fill="#fff"/><path d="M24 28s-5-3.2-5-6.4a2.6 2.6 0 0 1 5-1.2 2.6 2.6 0 0 1 5 1.2c0 3.2-5 6.4-5 6.4Z" fill="#ff4f8b"/></svg>',
     web: '<svg viewBox="0 0 48 48"><circle cx="24" cy="24" r="15" fill="none" stroke="#ea4335" stroke-width="6" stroke-dasharray="23.6 70.6" transform="rotate(-150 24 24)"/><circle cx="24" cy="24" r="15" fill="none" stroke="#fbbc04" stroke-width="6" stroke-dasharray="23.6 70.6" transform="rotate(-60 24 24)"/><circle cx="24" cy="24" r="15" fill="none" stroke="#34a853" stroke-width="6" stroke-dasharray="23.6 70.6" transform="rotate(30 24 24)"/><circle cx="24" cy="24" r="15" fill="none" stroke="#4285f4" stroke-width="6" stroke-dasharray="23.6 70.6" transform="rotate(120 24 24)"/><circle cx="24" cy="24" r="6.5" fill="#4285f4"/></svg>',
     vid: '<svg viewBox="0 0 48 48"><rect x="8" y="13" width="32" height="22" rx="7" fill="#ff2d2d"/><path d="M21 18.5v11l9-5.5Z" fill="#fff"/></svg>',
+    gos: '<svg viewBox="0 0 48 48"><path d="M11 12h26a3 3 0 0 1 3 3v15a3 3 0 0 1-3 3H22l-7 6v-6h-4a3 3 0 0 1-3-3V15a3 3 0 0 1 3-3Z" fill="#fff"/><text x="24" y="28" text-anchor="middle" font-size="13" font-weight="900" fill="#e8263c" font-family="sans-serif">판</text></svg>',
     set: '<svg viewBox="0 0 48 48"><circle cx="24" cy="24" r="6" fill="none" stroke="#fff" stroke-width="3"/><path fill="none" stroke="#fff" stroke-width="3" stroke-linejoin="round" d="m37 26.5.2-2.5-.2-2.5 3.4-2.7-3.4-5.8-4 1.7a12 12 0 0 0-4.4-2.6l-.6-4.1h-6.8l-.6 4.1a12 12 0 0 0-4.4 2.6l-4-1.7-3.4 5.8 3.4 2.7-.2 2.5.2 2.5-3.4 2.7 3.4 5.8 4-1.7a12 12 0 0 0 4.4 2.6l.6 4.1h6.8l.6-4.1a12 12 0 0 0 4.4-2.6l4 1.7 3.4-5.8z"/></svg>',
   };
   const APPS = {
@@ -855,7 +858,8 @@
   APPS.loc = { name: '위치', bg: 'linear-gradient(160deg,#ff8fb8,#ff4f8b)', open: () => openMini('loc') };
   APPS.web = { name: '브라우저', bg: '#fff', open: () => openMini('web') };
   APPS.vid = { name: '같이보기', bg: '#fff', open: () => openMini('vid') };
-  const HOME_GRID = ['memo', 'photo', 'cal', 'shop', 'loc', 'web', 'vid'], DOCK = ['call', 'dm', 'tl', 'set'];
+  APPS.gos = { name: '썰판', bg: 'linear-gradient(160deg,#ff5a5a,#e8263c)', open: () => openMini('gos') };
+  const HOME_GRID = ['memo', 'photo', 'cal', 'shop', 'loc', 'web', 'vid', 'gos'], DOCK = ['call', 'dm', 'tl', 'set'];
   function iconHTML(k) {
     const a = APPS[k];
     let inner = G[k] || '';
@@ -910,7 +914,7 @@
     paintMini();
   }
   function paintMini() {
-    const title = { memo: '메모', photo: '사진', cal: '캘린더', msg: '메시지', msgSeven: '', msgOther: '', phone: '전화', set: '설정', shop: '쇼핑', loc: '위치', web: '브라우저', vid: '동영상' }[mini];
+    const title = { memo: '메모', photo: '사진', cal: '캘린더', msg: '메시지', msgSeven: '', msgOther: '', phone: '전화', set: '설정', shop: '쇼핑', loc: '위치', web: '브라우저', vid: '동영상', gos: '썰판' }[mini];
     q('#miniTitle').textContent = title;
     const body = q('#miniBody'), act = q('#miniAct'), foot = q('#miniFoot'), left = q('#miniLeft');
     act.innerHTML = ''; act.onclick = null;
@@ -926,7 +930,8 @@
     if (mini === 'msgOther') otherThread(body);
     if (mini === 'shop') shopView(body, act);
     if (mini === 'loc') locView(body, act);
-    q('#mini').classList.toggle('bare', mini === 'web' || mini === 'vid');
+    q('#mini').classList.toggle('bare', mini === 'web' || mini === 'vid' || mini === 'gos');
+    if (mini === 'gos') gosView(body, act, foot);
     if (mini === 'web') webView(body, act, foot);
     if (mini === 'vid') vidView(body, act, foot);
     if (mini === 'phone') phoneView(body, act);
@@ -1448,6 +1453,103 @@
         ${next.length ? `<div class="yt-next">${next.map(vidCard).join('')}</div>` : ''}`;
       q('#vShare', body).onclick = () => { layers.length = 0; q('#layer').hidden = true; q('#layer').classList.remove('onmini'); openMini('msgSeven'); setTimeout(() => { const t = q('#smsIn'); if (t) { t.value = `"${v.title}" 봤어?`; grow(t); t.focus(); } }, 60); };
       qa('.yt-next [data-v]', body).forEach((b) => (b.onclick = () => { layers.pop(); vidOpen(b.dataset.v); }));
+    });
+  }
+
+  // ───────────────────────────────── 익명 게시판 (썰판)
+  let gosBusy = false, gosTab = 'all';
+  const GOS_TAB = [['all', '전체'], ['two', '두 사람'], ['adult', '성인'], ['other', '그 밖의 얘기']];
+  const adultOK = () => { try { return localStorage.getItem('tl-adult') === '1'; } catch { return false; } };
+  const kn = (n) => n >= 10000 ? `${Math.round(n / 1000) / 10}만` : n >= 1000 ? `${Math.round(n / 100) / 10}천` : String(n);
+  async function refreshGos() {
+    if (gosBusy) return;
+    gosBusy = true; if (mini === 'gos') paintMini();
+    try {
+      const me = state.cfg.me.name || '나', cn = state.cfg.char.name || '그 사람';
+      const past = state.gossip.slice(-12).map((g) => `- ${g.title}`).join('\n') || '(없음)';
+      const wantAdult = Math.random() < 0.4, wantOther = Math.random() < 0.3;
+      const r = await gen({
+        system: sheetOf(),
+        temp: 1.1,
+        turns: [{ role: 'user', parts: [{ text: `[최근 ${cn}와 ${me}의 대화]\n${dmTranscript(16)}\n\n[최근 네 공계·비계 글]\n${feedDigest()}\n\n[이미 올라온 게시판 글 제목]\n${past}\n\n` +
+          `이번엔 네가 아니라, 위 세계관 속 사람들이 쓰는 **익명 가십 게시판**의 새 글을 만들어 줘. 글쓴이는 ${cn}를 지켜보는 대중·팬·안티·업계 사람·목격자 등이다.\n` +
+          `- board "two": ${cn}와 ${me}에 대한 가감 없는 이야기. 열애 추측, 목격담, 둘의 SNS·공계 글 해석, 과거 행적·공적인 기록(경력, 기사, 공식 발표 등 세계관 속 사실), 응원·질투·비판 반응을 골고루. 확실하지 않은 건 추측답게. 3~4개.\n` +
+          (wantAdult ? `- board "adult": 성인인증 탭 글 1개. 둘의 관계에 대한 수위 있는 추측·썰(암시와 분위기 위주, 노골적 묘사 없이). 등장인물은 모두 성인.\n` : '') +
+          (wantOther ? `- board "other": 둘이 아닌, 이 세계관에 어울리는 다른 인물·사건에 대한 가십 1개.\n` : '') +
+          `- 진짜 커뮤니티 말투로(음슴체, ㅋㅋ, 초성, 줄임말). 제목은 어그로 있게. tag 는 목격/추측/기사/정보/질문/반응/썰 중 하나.\n- 각 글에 댓글 3~6개(공감·반박·드립·추가 제보가 섞이게), 댓글 likes 는 0~900.\n- views 300~90000, likes 0~3000.` }] }],
+        schema: { type: 'OBJECT', properties: { posts: { type: 'ARRAY', items: { type: 'OBJECT', properties: {
+          board: { type: 'STRING', enum: ['two', 'adult', 'other'] }, tag: { type: 'STRING' }, title: { type: 'STRING' }, body: { type: 'STRING' }, nick: { type: 'STRING' },
+          views: { type: 'INTEGER' }, likes: { type: 'INTEGER' },
+          comments: { type: 'ARRAY', items: { type: 'OBJECT', properties: { nick: { type: 'STRING' }, text: { type: 'STRING' }, likes: { type: 'INTEGER' } }, required: ['text'] } },
+        }, required: ['board', 'title', 'body'] } } }, required: ['posts'] },
+      });
+      const now = Date.now(), list = (r.posts || []).slice(0, 6);
+      list.forEach((p, i) => state.gossip.push({
+        id: newId(), board: ['two', 'adult', 'other'].includes(p.board) ? p.board : 'two', tag: String(p.tag || '').slice(0, 4),
+        title: String(p.title).slice(0, 80), body: String(p.body).slice(0, 2000), nick: String(p.nick || 'ㅇㅇ').slice(0, 14),
+        views: Math.max(30, p.views | 0 || 1000), likes: Math.max(0, p.likes | 0), mine: null,
+        comments: (p.comments || []).slice(0, 8).map((c, j) => ({ id: newId() + j, nick: String(c.nick || 'ㅇㅇ').slice(0, 14), text: String(c.text).slice(0, 300), likes: Math.max(0, c.likes | 0), ts: now - (list.length - i) * 4e5 + j * 9e4 })),
+        ts: now - (list.length - 1 - i) * (6 + Math.random() * 25) * 60000,
+      }));
+      state.gossip = state.gossip.slice(-120);
+      await persist('gossip');
+    } catch (e) { say(e.message, 3200); }
+    gosBusy = false; if (mini === 'gos') paintMini();
+  }
+  async function adultGate() {
+    if (adultOK()) return true;
+    const ok = await confirmBox('이 게시판은 성인만 볼 수 있어요. 만 19세 이상인가요?', '네, 성인이에요');
+    if (ok) try { localStorage.setItem('tl-adult', '1'); } catch {}
+    return ok;
+  }
+  function gosView(body, act, foot) {
+    if (!state.gossip.length && !gosBusy) { let at = 0; try { at = Number(localStorage.getItem('tl-gosat')) || 0; } catch {} if (!at) { try { localStorage.setItem('tl-gosat', String(Date.now())); } catch {} refreshGos(); } }
+    const list = state.gossip.filter((g) => gosTab === 'all' || g.board === gosTab).slice().sort((a, b) => b.ts - a.ts);
+    const best = state.gossip.filter((g) => g.board !== 'adult').slice().sort((a, b) => b.likes - a.likes).slice(0, 3);
+    let html = `<div class="pn-top"><span class="pn-logo">썰<b>판</b></span><span class="pn-sub">익명 수다 게시판</span><button class="pn-re" id="pnRe"><svg viewBox="0 0 24 24"><path d="M20 12a8 8 0 1 1-2.3-5.6M20 4v4.5h-4.5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg></button></div>
+      <div class="pn-tabs">${GOS_TAB.map(([k, l]) => `<button data-g="${k}" class="${gosTab === k ? 'on' : ''}">${l}${k === 'adult' ? ' <i class="pn-19">19</i>' : ''}</button>`).join('')}</div>`;
+    if (gosTab === 'adult' && !adultOK()) {
+      html += `<div class="pn-gate"><div class="pn-19 big">19</div><b>성인인증이 필요한 게시판이에요</b><span>만 19세 미만은 볼 수 없어요.</span><button class="btn blue" id="pnAuth">성인인증 하기</button></div>`;
+    } else {
+      if (gosTab === 'all' && best.length) html += `<div class="pn-best"><div class="pn-bh">🔥 오늘의 톡</div>${best.map((g, i) => `<button class="pn-brow" data-p="${g.id}"><em>${i + 1}</em><span>${h(g.title)}</span><i>${g.comments.length}</i></button>`).join('')}</div>`;
+      if (gosBusy) html += '<div class="writing">새 글 불러오는 중…</div>';
+      html += list.map((g) => {
+        const lock = g.board === 'adult' && !adultOK();
+        return `<button class="pn-row" data-p="${g.id}"><div class="pn-rb"><b>${g.board === 'adult' ? '<i class="pn-19">19</i>' : ''}${g.tag ? `<span class="pn-tag">${h(g.tag)}</span>` : ''}${lock ? '성인인증 후 볼 수 있는 글이에요' : h(g.title)}</b>
+          <span class="pn-pre">${lock ? '' : h(g.body.replace(/\s+/g, ' ').slice(0, 60))}</span>
+          <span class="pn-m">${h(g.nick)} · ${since(g.ts)} · 조회 ${kn(g.views)} · 추천 ${kn(g.likes + (g.mine === 'up' ? 1 : 0))}</span></div><span class="pn-cc">${g.comments.length}<small>댓글</small></span></button>`;
+      }).join('') || (gosBusy ? '' : '<div class="none">아직 글이 없어요. ↻를 눌러 보세요.</div>');
+    }
+    body.innerHTML = html;
+    q('#pnRe', body).onclick = refreshGos;
+    qa('[data-g]', body).forEach((b) => (b.onclick = () => { gosTab = b.dataset.g; paintMini(); q('#miniBody').scrollTop = 0; }));
+    const au = q('#pnAuth', body); if (au) au.onclick = async () => { if (await adultGate()) paintMini(); };
+    qa('[data-p]', body).forEach((b) => {
+      b.onclick = async () => { const g = state.gossip.find((x) => x.id === b.dataset.p); if (g && g.board === 'adult' && !(await adultGate())) return; gosOpen(b.dataset.p); };
+      holdable(b, () => choose([{ label: '이 글 숨기기', red: true, run: async () => { state.gossip = state.gossip.filter((x) => x.id !== b.dataset.p); await persist('gossip'); paintMini(); } }]));
+    });
+  }
+  function gosOpen(id) {
+    const g = state.gossip.find((x) => x.id === id); if (!g) return;
+    const bname = { two: '두 사람', adult: '19금', other: '그 밖의 얘기' }[g.board];
+    if (!g.seen) { g.seen = 1; g.views += 1; persist('gossip'); }
+    openLayer(bname, (body, foot) => {
+      const cs = g.comments.slice().sort((a, b) => a.ts - b.ts), best = g.comments.filter((c) => c.likes >= 50).sort((a, b) => b.likes - a.likes).slice(0, 2);
+      const cRow = (c, isBest) => `<div class="pn-c${isBest ? ' best' : ''}"><div class="pn-ch">${isBest ? '<i class="pn-bb">BEST</i>' : ''}<b class="${c.me ? 'me' : ''}">${h(c.nick)}</b><span>${since(c.ts)}</span></div><p>${h(c.text)}</p><div class="pn-cl">👍 ${c.likes}</div></div>`;
+      body.innerHTML = `<div class="pn-art"><div class="pn-bn">${g.board === 'adult' ? '<i class="pn-19">19</i>' : ''}${h(bname)}${g.tag ? ' · ' + h(g.tag) : ''}</div><h2>${h(g.title)}</h2>
+        <div class="pn-m">${h(g.nick)} · ${new Date(g.ts).toLocaleString('ko-KR', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' })} · 조회 ${kn(g.views)}</div>
+        <div class="pn-body">${h(g.body)}</div>
+        <div class="pn-vote"><button data-vt="up" class="${g.mine === 'up' ? 'on' : ''}">👍 추천 ${kn(g.likes + (g.mine === 'up' ? 1 : 0))}</button><button data-vt="down" class="${g.mine === 'down' ? 'on' : ''}">👎 반대 ${g.mine === 'down' ? 1 + (hashN(g.id, 40)) : hashN(g.id, 40)}</button></div></div>
+        ${best.length ? `<div class="pn-cs">${best.map((c) => cRow(c, true)).join('')}</div>` : ''}
+        <div class="pn-ct">댓글 ${g.comments.length}</div><div class="pn-cs">${cs.map((c) => cRow(c)).join('')}</div>`;
+      qa('[data-vt]', body).forEach((b) => (b.onclick = () => { g.mine = g.mine === b.dataset.vt ? null : b.dataset.vt; persist('gossip'); paintLayer(); }));
+      foot.innerHTML = `<div class="pn-write"><input id="pnIn" placeholder="익명으로 댓글 달기" maxlength="300"><button id="pnSend">등록</button></div>`;
+      const send = async () => {
+        const t = q('#pnIn').value.trim(); if (!t) return;
+        g.comments.push({ id: newId(), nick: '익명(나)', me: 1, text: t, likes: 0, ts: Date.now() });
+        await persist('gossip'); paintLayer(); const b2 = q('#layerBody'); b2.scrollTop = b2.scrollHeight;
+      };
+      q('#pnSend').onclick = send; q('#pnIn').onkeydown = (e) => { if (e.key === 'Enter') send(); };
     });
   }
 
