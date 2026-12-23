@@ -26,7 +26,7 @@
 
   const BLANK = () => ({
     setup: false,
-    char: { name: '', persona: '', aboutMe: '', voice: '', avoid: '', extra: '' },
+    char: { name: '', persona: '', world: '', aboutMe: '', voice: '', avoid: '', extra: '' },
     me: { name: '' },
     acc: {
       official: { display: '', handle: '', bio: '', avatar: '' },
@@ -206,6 +206,7 @@
     const c = state.cfg.char, me = state.cfg.me.name || '나', parts = [];
     parts.push(`# 역할\n너는 "${c.name || '그 사람'}"(으)로서 "${me}"와 SNS에서 지낸다. 아래 정보가 곧 너 자신이다.`);
     if (c.persona) parts.push(`# 어떤 사람인가\n${c.persona}`);
+    if (c.world) parts.push(`# 세계관 · 배경 (게시판 글, 쇼핑, 위치, 다른 사람들 모두 이 세계에 맞춘다)\n${c.world}`);
     if (c.aboutMe) parts.push(`# ${me}는 이런 사람\n${c.aboutMe}`);
     if (c.voice) parts.push(`# 말하는 방식\n${c.voice}`);
     if (c.avoid) parts.push(`# 넘지 않는 선\n${c.avoid}`);
@@ -677,6 +678,7 @@
     ['그 사람', [
       FIELD('char.name', '이름'),
       FIELD('char.persona', '어떤 사람인지', 'long', '성격, 살아온 이야기, 지금 하는 일, 우리 둘의 사이까지 자유롭게 적어 주세요. 길수록 그 사람다워져요.'),
+      FIELD('char.world', '세계관 · 배경', 'area', '(선택) 둘이 사는 세상. 시대, 도시, 직업 세계, 둘을 둘러싼 사람들처럼. 게시판·쇼핑·위치·다른 사람 연락에도 반영돼요.'),
       FIELD('char.voice', '말하는 방식', 'area', '(선택) 자주 쓰는 표현이나 실제로 할 법한 대사 몇 줄'),
       FIELD('char.avoid', '이것만은 안 돼', 'area', '(선택) 그 사람이 절대 하지 않을 말이나 행동'),
     ]],
@@ -1035,7 +1037,7 @@
     if (smsAgain) smsReply();
   }
 
-  // 다른 사람들 (광고 · 친구 · 가족 문자와 부재중 전화) — 세븐과 5~8번 주고받을 때마다 한두 개
+  // 다른 사람들 (광고 · 친구 · 가족 문자와 부재중 전화) — 그 사람과 5~8번 주고받을 때마다 한두 개
   let otherBusy = false, curOther = '';
   function talkCount() { return state.sms.filter((m) => m.who === 'user').length + state.dms.filter((d) => d.who === 'user').length; }
   async function maybeOthers() {
@@ -1072,7 +1074,7 @@
     otherBusy = false;
   }
   const unreadOthers = (type) => state.others.filter((o) => o.type === type && !o.read).length;
-  function threads() {     // 메시지 목록: 세븐 + 다른 사람들
+  function threads() {     // 메시지 목록: 그 사람 + 다른 사람들
     const map = new Map();
     for (const o of state.others.filter((x) => x.type === 'sms')) { const t = map.get(o.sender) || { sender: o.sender, items: [], ad: o.ad }; t.items.push(o); map.set(o.sender, t); }
     return [...map.values()].map((t) => ({ ...t, last: t.items[t.items.length - 1], unread: t.items.filter((x) => !x.read).length })).sort((a, b) => b.last.ts - a.last.ts);
@@ -1319,7 +1321,7 @@
     };
   }
 
-  // ───────────────────────────────── 브라우저 (세븐 계정으로 로그인 · 검색 기록)
+  // ───────────────────────────────── 브라우저 (그 사람 계정으로 로그인 · 검색 기록)
   let webBusy = false;
   async function refreshWeb() {
     if (webBusy) return;
