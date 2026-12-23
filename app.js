@@ -36,7 +36,7 @@
     dmWith: 'secret',
     tone: { official: '', secret: '' },
     ai: { keys: [''], model: '', backup: '', creativity: 1, maxMsgs: 3 },
-    phone: { wall: '', contact: '', photo: '' },
+    phone: { wall: '', contact: '', photo: '', ddLabel: '', ddDate: '' },
   });
   const state = { cfg: BLANK(), dms: [], feed: [], notes: { text: '', count: 0 }, memos: [], photos: [], events: [], sms: [], calls: [], others: [], shop: [], loc: null, web: [], vids: [], gossip: [] };
   async function loadState() {
@@ -224,6 +224,8 @@
     const gs = state.gossip.filter((g) => g.board === 'two').slice(-3);
     if (gs.length) parts.push(`# 요즘 익명 게시판에 도는 너희 얘기 (네가 봤을 수도, 못 봤을 수도)\n` + gs.map((g) => `- ${g.title}`).join('\n'));
     if (state.vids.length) parts.push(`# ${me}와 같이 쓰는 동영상 계정의 최근 기록\n` + state.vids.slice(-6).map((v) => `- ${v.who === 'user' ? me : '네'}가 봄: ${v.title}`).join('\n'));
+    const ddi = ddInfo();
+    if (ddi) parts.push(`# 둘의 디데이 (실제 날짜 기준)\n${ddi.text}`);
     const soon = upcoming(14);
     if (soon.length) parts.push(`# ${me}의 캘린더 (다가오는 일정, 알고 있어도 자연스러운 것만 언급)\n` + soon.map((e) => `- ${e.date}${e.date === ymd(new Date()) ? ' (오늘)' : ''}: ${e.title}`).join('\n'));
     parts.push(`# 지금\n${dayName(now.getTime())} ${clock(now.getTime())}`);
@@ -730,6 +732,8 @@
       <section><h3>폰</h3><div class="fld"><label>배경화면</label><div class="hint">홈 화면 뒤에 깔리는 사진이에요.</div>
         <div class="row2"><label class="btn soft">사진 고르기<input type="file" accept="image/*" id="wallIn" hidden></label><button class="btn soft" id="wallReset">기본으로</button></div></div>
         <div class="fld"><label>연락처에 저장된 이름</label><div class="hint">전화·메시지에서 보이는 이름이에요. 비워 두면 그 사람 이름.</div><input class="inp" data-p="phone.contact" value="${h(draft.phone?.contact || '')}" placeholder="${h(state.cfg.char.name || '')}"></div>
+        <div class="fld"><label>디데이</label><div class="hint">홈 화면에 떠요. 지난 날짜면 그날을 1일로 세고 다음 기념일(100일 · 주년)까지 알려 줘요. 앞으로의 날짜면 D-몇인지 보여 줘요. 비우면 안 보여요.</div>
+          <input class="inp" data-p="phone.ddLabel" value="${h(draft.phone?.ddLabel || '')}" placeholder="우리 만난 지" style="margin-bottom:8px"><input class="inp" type="date" data-p="phone.ddDate" value="${h(draft.phone?.ddDate || '')}"></div>
         <div class="fld"><label>연락처 사진</label><div class="row2"><label class="btn soft">사진 고르기<input type="file" accept="image/*" id="cPhIn" hidden></label><button class="btn soft" id="cPhReset">비우기</button></div></div></section>
       <section><h3>데이터</h3><div class="hint">모든 대화와 글은 이 기기에만 있어요. 앱 아이콘을 지우거나 폰을 바꾸기 전에 꼭 백업하세요.</div>
         <div class="row2"><button class="btn soft" id="bkOut">백업 파일 저장</button><label class="btn soft">백업 불러오기<input type="file" id="bkIn" accept="application/json,.json" hidden></label></div>
@@ -887,13 +891,33 @@
     // 위젯: 그 사람의 마지막 DM + 다가오는 일정
     const last = [...state.sms].reverse().find((d) => d.who === 'char');
     const next = upcoming(30)[0];
-    q('#hsWidget').innerHTML = `<button class="wg" id="wgDM">${contactFace('sm')}<div class="wgt"><b>${h(contactName())}</b><span>${last ? (last.body ? h(last.body).slice(0, 60) : '사진') : '아직 메시지가 없어요'}</span></div>${last ? `<em>${since(last.ts)}</em>` : ''}</button>` +
+    const dd = ddInfo();
+    q('#hsWidget').innerHTML = (dd ? `<button class="wg dd" id="wgDD"><span class="ddh">♥</span><div class="wgt"><span>${h(dd.label)}</span><b>${h(dd.big)}</b></div><em>${h(dd.small)}</em></button>` : '') + `<button class="wg" id="wgDM">${contactFace('sm')}<div class="wgt"><b>${h(contactName())}</b><span>${last ? (last.body ? h(last.body).slice(0, 60) : '사진') : '아직 메시지가 없어요'}</span></div>${last ? `<em>${since(last.ts)}</em>` : ''}</button>` +
       (next ? `<button class="wg ev" id="wgEv"><div class="wgt"><b>${next.date === ymd(new Date()) ? '오늘' : dday(next.date)}</b><span>${h(next.title)}</span></div></button>` : '');
     q('#wgDM').onclick = () => openMini('msgSeven');
+    if (q('#wgDD')) q('#wgDD').onclick = () => openMini('set');
     if (q('#wgEv')) q('#wgEv').onclick = () => openMini('cal');
     q('#hsGrid').innerHTML = HOME_GRID.map(iconHTML).join('');
     q('#hsDock').innerHTML = DOCK.map(iconHTML).join('');
     qa('#phone .appic').forEach((b) => (b.onclick = () => { b.classList.add('tap'); setTimeout(() => APPS[b.dataset.app].open(), 90); }));
+  }
+  // 디데이 (실제 날짜 기준). 지난 날짜면 시작한 날을 1일로 세고, 다음 기념일(100일 단위 · N주년)을 함께 알려 준다
+  function ddInfo() {
+    const ph = state.cfg.phone || {}, ds = ph.ddDate;
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(ds || '')) return null;
+    const [Y, M, D] = ds.split('-').map(Number), start = new Date(Y, M - 1, D), now = new Date(), today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+    const diff = Math.round((today - start) / 864e5), label = ph.ddLabel || '우리 만난 지';
+    if (diff < 0) return { label, big: `D-${-diff}`, small: `${M}월 ${D}일`, text: `${label}: ${M}월 ${D}일까지 ${-diff}일 남음` };
+    if (diff === 0) return { label, big: 'D-DAY', small: '오늘이에요', text: `${label}: 바로 오늘(시작한 날)` };
+    const nth = diff + 1, cands = [];
+    for (let k = Math.ceil((nth + 1) / 100) * 100; cands.length < 2; k += 100) cands.push({ name: `${k}일`, date: new Date(Y, M - 1, D + k - 1) });
+    for (let y = 1; y < 100; y++) { const d = new Date(Y + y, M - 1, D); if (d > today) { cands.push({ name: `${y}주년`, date: d }); break; } }
+    cands.sort((a, b) => a.date - b.date);
+    const nx = cands[0], left = Math.round((nx.date - today) / 864e5);
+    const isToday = (nth % 100 === 0) || (today.getMonth() === M - 1 && today.getDate() === D);
+    const todayName = nth % 100 === 0 ? `${nth}일` : `${today.getFullYear() - Y}주년`;
+    return { label, big: `${nth}일`, small: isToday ? `오늘이 ${todayName}이에요` : `${nx.name}까지 D-${left}`,
+      text: `${label}: 오늘이 ${nth}일째 (시작 ${Y}년 ${M}월 ${D}일). ${isToday ? `오늘이 바로 ${todayName} 기념일!` : `다음 기념일 ${nx.name}은 ${nx.date.getMonth() + 1}월 ${nx.date.getDate()}일, ${left}일 남음.`}` };
   }
   function dday(date) {
     const t = new Date(ymd(new Date())).getTime(), d = new Date(date).getTime(), n = Math.round((d - t) / 86400000);
