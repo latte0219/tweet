@@ -263,3 +263,45 @@ input[type=range] { width: 100%; }
 .evrow i { width: 4px; height: 20px; border-radius: 2px; background: #ff3b30; }
 .none.sm { padding: 16px; }
 .calnote { padding: 14px 18px; }
+
+/* 통화 화면은 어느 앱에서든 맨 위에 */
+.callscr { position: fixed; max-width: 600px; margin: 0 auto; z-index: 50; }
+.face.f-contact { background-color: #a3aab5; }
+.face.xl2 { width: 92px; height: 92px; font-size: 36px; }
+
+/* 메시지 (문자) */
+.mhead { display: inline-flex; flex-direction: column; align-items: center; gap: 2px; font-size: 12px; font-weight: 500; }
+.mhead .face.sm { width: 38px; height: 38px; }
+#mini.imsg .bar { border-bottom: 1px solid var(--rule); min-height: 66px; }
+.imlist { padding: 8px 12px 16px; display: flex; flex-direction: column; }
+.imday { text-align: center; color: var(--mute); font-size: 11.5px; margin: 14px 0 8px; }
+.im { display: flex; flex-direction: column; margin-top: 2px; max-width: 76%; }
+.im.me { align-self: flex-end; align-items: flex-end; } .im.them { align-self: flex-start; align-items: flex-start; }
+.im.sp { margin-top: 10px; }
+.ib3 { padding: 8px 13px; border-radius: 19px; line-height: 1.38; font-size: 16px; white-space: pre-wrap; word-break: break-word; overflow-wrap: anywhere; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+.im.me .ib3 { background: #0a84ff; color: #fff; } .im.them .ib3 { background: #e9e9eb; color: #000; }
+@media (prefers-color-scheme: dark) { .im.them .ib3 { background: #26252a; color: #fff; } }
+.im.me.end .ib3 { border-bottom-right-radius: 5px; } .im.them.end .ib3 { border-bottom-left-radius: 5px; }
+.im.me .ib3 a, .im.me .ib3 .tagtxt { color: #fff; text-decoration: underline; }
+.imimg { max-width: 100%; max-height: 300px; border-radius: 18px; display: block; margin-bottom: 2px; -webkit-touch-callout: none; }
+.imread { align-self: flex-end; color: var(--mute); font-size: 11.5px; margin: 3px 4px 0; }
+.dots4 .ib3 { display: flex; gap: 4px; padding: 12px 14px; }
+.dots4 i { width: 7px; height: 7px; border-radius: 50%; background: #8e8e93; animation: bl 1.2s infinite; }
+.dots4 i:nth-child(2) { animation-delay: .2s; } .dots4 i:nth-child(3) { animation-delay: .4s; }
+.imbar { display: flex; align-items: flex-end; gap: 8px; padding: 7px 10px calc(var(--bot) + 7px); background: var(--bg); }
+.imcam { width: 34px; height: 34px; flex: none; border-radius: 50%; background: var(--tint); border: 1px solid var(--rule); color: var(--mute); display: flex; align-items: center; justify-content: center; cursor: pointer; }
+.imcam svg { width: 20px; height: 20px; }
+.imfield { flex: 1; display: flex; align-items: flex-end; border: 1px solid var(--rule); border-radius: 19px; padding: 3px 3px 3px 12px; }
+.imfield textarea { flex: 1; border: 0; outline: 0; resize: none; background: none; font-size: 16px; line-height: 1.35; padding: 5px 0; max-height: 120px; }
+.imsend { width: 28px; height: 28px; flex: none; border-radius: 50%; background: #0a84ff; color: #fff; display: flex; align-items: center; justify-content: center; }
+.imsend svg { width: 17px; height: 17px; }
+
+/* 전화 */
+.pcard { display: flex; flex-direction: column; align-items: center; padding: 22px 16px 18px; border-bottom: 1px solid var(--rule); }
+.pcn { font-size: 26px; font-weight: 600; margin-top: 10px; }
+.pacts { display: flex; gap: 12px; margin-top: 16px; width: 100%; max-width: 320px; }
+.pacts button { flex: 1; display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 10px 0; border-radius: 14px; background: var(--tint); color: #0a84ff; font-size: 12.5px; font-weight: 600; }
+.pacts span { display: flex; } .pacts svg { width: 24px; height: 24px; }
+.ptitle { font-size: 22px; font-weight: 700; padding: 18px 16px 6px; }
+.prow { display: flex; align-items: center; gap: 12px; width: 100%; text-align: left; padding: 11px 16px; border-bottom: 1px solid var(--rule); }
+.prow > div { flex: 1; display: flex; flex-direction: column; } .prow .pic { color: var(--mute); display: flex; } .prow .pic svg { width: 16px; height: 16px; }

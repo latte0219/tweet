@@ -36,17 +36,17 @@
     dmWith: 'secret',
     tone: { official: '', secret: '' },
     ai: { keys: [''], model: '', backup: '', creativity: 1, maxMsgs: 3 },
-    phone: { wall: '' },
+    phone: { wall: '', contact: '', photo: '' },
   });
-  const state = { cfg: BLANK(), dms: [], feed: [], notes: { text: '', count: 0 }, memos: [], photos: [], events: [] };
+  const state = { cfg: BLANK(), dms: [], feed: [], notes: { text: '', count: 0 }, memos: [], photos: [], events: [], sms: [], calls: [] };
   async function loadState() {
     const [cfg, dms, feed, notes] = await Promise.all(['cfg', 'dms', 'feed', 'notes'].map(kvGet));
     state.cfg = deepMerge(BLANK(), cfg || {});
     state.dms = dms || [];
     state.feed = feed || [];
     state.notes = notes || { text: '', count: 0 };
-    const [memos, photos, events] = await Promise.all(['memos', 'photos', 'events'].map(kvGet));
-    state.memos = memos || []; state.photos = photos || []; state.events = events || [];
+    const [memos, photos, events, sms, calls] = await Promise.all(['memos', 'photos', 'events', 'sms', 'calls'].map(kvGet));
+    state.memos = memos || []; state.photos = photos || []; state.events = events || []; state.sms = sms || []; state.calls = calls || [];
   }
   const persist = (part) => kvSet(part, state[part]);
   function deepMerge(base, add) {
@@ -219,9 +219,16 @@
     parts.push(`# 지금\n${dayName(now.getTime())} ${clock(now.getTime())}`);
     return parts.join('\n\n');
   }
-  function dmTranscript(n = 30) {
+  function talkItems() {     // DM · 문자 · 통화를 시간순으로 한데 모으기
+    const out = [];
+    for (const d of state.dms) if (d.who !== 'sys') out.push({ ch: d.call ? '통화' : 'DM', who: d.who, body: d.body, image: d.image, ts: d.ts });
+    for (const m of state.sms) out.push({ ch: '문자', who: m.who, body: m.body, image: m.image, ts: m.ts });
+    for (const c of state.calls) for (const l of c.lines || []) out.push({ ch: '통화', who: l.who, body: l.body, ts: l.ts });
+    return out.sort((a, b) => a.ts - b.ts);
+  }
+  function dmTranscript(n = 30, skip) {
     const me = state.cfg.me.name || '나', cn = state.cfg.char.name || '그 사람';
-    return state.dms.slice(-n).map((d) => d.who === 'sys' ? `(음성통화 ${callLen(d.dur)})` : `${d.who === 'user' ? me : cn}: ${d.call ? '(통화 중) ' : ''}${d.image ? '(사진) ' : ''}${d.body || ''}`).join('\n') || '(아직 없음)';
+    return talkItems().filter((d) => d.ch !== skip).slice(-n).map((d) => `[${d.ch}] ${d.who === 'user' ? me : cn}: ${d.image ? '(사진) ' : ''}${d.body || ''}`).join('\n') || '(아직 없음)';
   }
   function feedDigest(n = 10) {
     return state.feed.slice(-n).map((p) => `${who(p.by).display}[${ACC_LABEL[p.by]}] ${since(p.ts)} 전: ${p.body}${p.quote ? ` (인용: ${p.quote.name} "${p.quote.text}")` : ''}` +
@@ -316,7 +323,7 @@
       const res = await gen({
         system: sheetOf(),
         turns: [{ role: 'user', parts: [{ text:
-          `[최근 ${me}와 나눈 DM]\n${dmTranscript(40)}\n\n[지금까지 올라온 글]\n${feedDigest(12)}\n\n` +
+          `[최근 ${me}와 나눈 DM·문자·통화]\n${dmTranscript(40)}\n\n[지금까지 올라온 글]\n${feedDigest(12)}\n\n` +
           (only === 'official' ? `지금 공개 계정에만 새로 올릴 글을 1~2개 정해 줘. 비밀 계정 글은 만들지 마.\n`
             : only === 'secret' ? `지금 비밀 계정에만 새로 올릴 글을 1~3개 정해 줘. 공개 계정 글은 만들지 마.\n`
             : withPub ? `지금 SNS에 새로 올릴 글을 정해 줘. 공개 계정 1개, 비밀 계정 1~2개.\n`
@@ -393,7 +400,7 @@
             : `이건 네 ${ACC_LABEL[p.by]} 글이고 ${me}가 댓글을 달았어. 같은 계정으로 답글을 달아.`;
           const r = await gen({
             system: sheetOf(),
-            turns: [{ role: 'user', parts: [{ text: `[최근 DM]\n${dmTranscript(12)}\n\n[글] ${who(p.by).display}[${ACC_LABEL[p.by]}]: ${p.body}\n[댓글]\n${thread}\n\n${mineNote}\n- 1~2문장, 계정 분위기에 맞게.` }] }],
+            turns: [{ role: 'user', parts: [{ text: `[최근 대화]\n${dmTranscript(12)}\n\n[글] ${who(p.by).display}[${ACC_LABEL[p.by]}]: ${p.body}\n[댓글]\n${thread}\n\n${mineNote}\n- 1~2문장, 계정 분위기에 맞게.` }] }],
             schema: { type: 'OBJECT', properties: { account: { type: 'STRING', enum: ['official', 'secret'] }, text: { type: 'STRING' }, like: { type: 'BOOLEAN' } }, required: ['text'] },
           });
           const acc = p.by === 'mine' ? (r.account === 'official' ? 'official' : 'secret') : p.by;
@@ -445,10 +452,8 @@
   let replying = false, queued = false, replyTimer = null, lastFail = false;
   function drawDM(bottom) {
     const box = q('#dmBox'), acc = state.cfg.dmWith === 'official' ? 'official' : 'secret', p = who(acc);
-    q('#dmHead').innerHTML = `<button data-acc="${acc}" class="fbtn">${face(acc, 'sm')}</button><div class="dmn"><div>${nameLine(acc)}</div><div class="hd">${h(p.handle)}</div></div>` +
-      `<button class="ib" id="callBtn" aria-label="음성통화"><svg viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" d="M6.6 3.5h2.6l1.4 4-2 1.3a11 11 0 0 0 6.6 6.6l1.3-2 4 1.4v2.6a2 2 0 0 1-2.2 2A16.5 16.5 0 0 1 4.6 5.7a2 2 0 0 1 2-2.2Z"/></svg></button>`;
+    q('#dmHead').innerHTML = `<button data-acc="${acc}" class="fbtn">${face(acc, 'sm')}</button><div class="dmn"><div>${nameLine(acc)}</div><div class="hd">${h(p.handle)}</div></div>`;
     q('#dmHead [data-acc]').onclick = () => showProfile(acc);
-    q('#callBtn').onclick = startCall;
     let html = `<div class="dmintro">${face(acc, 'lg')}<div>${nameLine(acc)}</div><div class="hd">${h(p.handle)}</div>${p.bio ? `<p class="bio">${rich(p.bio)}</p>` : ''}</div>`;
     const shown = state.dms.filter((d) => !d.call);
     if (!shown.length) html += '<div class="none">먼저 인사해 보세요 👋</div>';
@@ -518,7 +523,7 @@
       if (!turns.length || turns[0].role !== 'user') turns.unshift({ role: 'user', parts: [{ text: '(대화 시작)' }] });
       if (turns[turns.length - 1].role !== 'user') { replying = false; refresh(); return; }
       const sys = sheetOf() + `\n\n# 지금 할 일\n${me}와 SNS DM 중이야. 실제 DM처럼 답해.\n- 메시지 1~${max}개로 나눠 보내. 각각 짧게.\n- 지문·괄호 속 행동 묘사 없이 보낼 말만.\n` +
-        `- 최근 SNS 글이 대화에 이어지면 자연스럽게 언급해도 돼.\n\n# 최근 SNS\n${feedDigest(6)}`;
+        `- 최근 SNS 글이 대화에 이어지면 자연스럽게 언급해도 돼.\n\n# 최근 SNS\n${feedDigest(6)}\n\n# 최근 문자·통화 (같은 사람과 다른 곳에서 나눈 대화, 참고)\n${dmTranscript(12, 'DM')}`;
       const r = await gen({ system: sys, turns, schema: { type: 'OBJECT', properties: { messages: { type: 'ARRAY', items: { type: 'STRING' } } }, required: ['messages'] } });
       const out = (r.messages || []).map((m) => String(m).trim()).filter(Boolean).slice(0, max);
       if (!out.length) throw new Error('답이 비어 있어요');
@@ -554,17 +559,16 @@
   const call = { id: '', start: 0, tick: null, busy: false, again: false, el: null };
   function startCall() {
     if (call.id) return;
-    const acc = state.cfg.dmWith === 'official' ? 'official' : 'secret', p = who(acc);
-    call.id = newId(); call.start = 0; call.busy = false; call.again = false;
+    call.id = newId(); call.start = 0; call.busy = false; call.again = false; call.lines = [];
     const el = document.createElement('div');
     el.className = 'callscr';
-    el.innerHTML = `<div class="cstate" id="cState">연결 중…</div><div class="cface ring">${face(acc, 'xxl')}</div><div class="cname">${h(p.display)}</div>
+    el.innerHTML = `<div class="cstate" id="cState">연결 중…</div><div class="cface ring">${contactFace('xxl')}</div><div class="cname">${h(contactName())}</div>
       <div class="clines" id="cLines"></div>
       <form class="cinput" id="cForm" autocomplete="off"><textarea id="cIn" rows="1" placeholder="말하기…"></textarea><button class="cbtn send" aria-label="말하기"><svg viewBox="0 0 24 24"><path d="M3.4 20.4 21 12 3.4 3.6 3.4 10l12.6 2-12.6 2z" fill="currentColor"/></svg></button></form>
       <div class="cctl"><button class="cbtn" id="cMute" aria-label="음소거"><svg viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg></button>
       <button class="cbtn end" id="cEnd" aria-label="통화 종료"><svg viewBox="0 0 24 24"><path fill="currentColor" d="M12 9c-2.6 0-5.1.5-7.3 1.6-.8.4-1.2 1.3-1 2.2l.5 2a1.5 1.5 0 0 0 1.9 1l2.7-.9a1.5 1.5 0 0 0 1-1.4V12a13 13 0 0 1 4.4 0v1.5c0 .6.4 1.2 1 1.4l2.7.9a1.5 1.5 0 0 0 1.9-1l.5-2c.2-.9-.2-1.8-1-2.2A16 16 0 0 0 12 9Z"/></svg></button>
       <button class="cbtn" id="cSpk" aria-label="스피커"><svg viewBox="0 0 24 24"><path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><path d="M15.5 9a4 4 0 0 1 0 6M18 6.5a7.5 7.5 0 0 1 0 11" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg></button></div>`;
-    q('#app').appendChild(el); call.el = el;
+    document.body.appendChild(el); call.el = el;
     const input = q('#cIn', el);
     input.oninput = () => grow(input);
     input.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing && !touchy()) { e.preventDefault(); q('#cForm', el).requestSubmit(); } });
@@ -572,8 +576,8 @@
       e.preventDefault();
       const v = input.value.trim(); if (!v || !call.start) return;
       input.value = ''; grow(input); input.focus();
-      state.dms.push({ id: newId(), who: 'user', body: v, ts: Date.now(), call: call.id });
-      await persist('dms'); drawLines();
+      call.lines.push({ who: 'user', body: v, ts: Date.now() });
+      drawLines();
       callTalk();
     };
     qa('#cMute, #cSpk', el).forEach((b) => (b.onclick = () => b.classList.toggle('on')));
@@ -591,7 +595,7 @@
   function clockLen() { const s2 = Math.floor((Date.now() - call.start) / 1000); return `${String(Math.floor(s2 / 60)).padStart(2, '0')}:${String(s2 % 60).padStart(2, '0')}`; }
   function drawLines(typing) {
     const box = q('#cLines'); if (!box) return;
-    const lines = state.dms.filter((d) => d.call === call.id);
+    const lines = call.lines || [];
     box.innerHTML = lines.map((d) => `<div class="cl ${d.who === 'user' ? 'me' : 'them'}">${h(d.body)}</div>`).join('') + (typing ? '<div class="cl them dotsc"><i></i><i></i><i></i></div>' : '');
     box.scrollTop = box.scrollHeight;
   }
@@ -603,24 +607,21 @@
     try {
       const me = state.cfg.me.name || '나';
       const turns = [];
-      for (const d of state.dms.slice(-40)) {
-        if (d.who === 'sys' || (!d.body && !d.image)) continue;
-        const role = d.who === 'user' ? 'user' : 'model';
-        const t = { text: (d.image && !d.body) ? '(사진)' : d.body };
-        const pr = turns[turns.length - 1];
+      for (const d of call.lines) {
+        const role = d.who === 'user' ? 'user' : 'model', t = { text: d.body }, pr = turns[turns.length - 1];
         if (pr && pr.role === role) pr.parts.push(t); else turns.push({ role, parts: [t] });
       }
       if (first) { const t = { text: `(${me}에게서 전화가 와서 방금 받았어. 받으면서 첫마디를 해)` }; const pr = turns[turns.length - 1]; if (pr && pr.role === 'user') pr.parts.push(t); else turns.push({ role: 'user', parts: [t] }); }
       if (!turns.length || turns[0].role !== 'user') turns.unshift({ role: 'user', parts: [{ text: '(대화 시작)' }] });
       if (turns[turns.length - 1].role !== 'user') { call.busy = false; drawLines(); return; }
-      const sys = sheetOf() + `\n\n# 지금 할 일\n${me}와 음성통화 중이야. 실제로 소리 내어 말하듯이 대답해.\n- 1~2마디로 짧게. 통화처럼 자연스러운 맞장구, 머뭇거림, 웃음소리(하하, 흐흐) 정도는 괜찮아.\n- 이모지, 이모티콘, 괄호 속 행동 묘사, 링크는 쓰지 마. 글이 아니라 말이야.`;
+      const sys = sheetOf() + `\n\n# 지금 할 일\n${me}와 음성통화 중이야. 실제로 소리 내어 말하듯이 대답해.\n- 1~2마디로 짧게. 통화처럼 자연스러운 맞장구, 머뭇거림, 웃음소리(하하, 흐흐) 정도는 괜찮아.\n- 이모지, 이모티콘, 괄호 속 행동 묘사, 링크는 쓰지 마. 글이 아니라 말이야.\n\n# 통화 전에 나눈 대화 (문자·DM, 참고)\n${dmTranscript(16)}`;
       const r = await gen({ system: sys, turns, schema: { type: 'OBJECT', properties: { lines: { type: 'ARRAY', items: { type: 'STRING' } } }, required: ['lines'] } });
       const out = (r.lines || []).map((x) => String(x).trim()).filter(Boolean).slice(0, 2);
       for (let i = 0; i < out.length; i++) {
         if (call.id !== myId) break;
         if (i) { drawLines(true); await wait(Math.min(1400, 300 + out[i].length * 30)); }
-        state.dms.push({ id: newId(), who: 'char', body: out[i], ts: Date.now(), call: myId });
-        await persist('dms'); drawLines();
+        call.lines.push({ who: 'char', body: out[i], ts: Date.now() });
+        drawLines();
       }
     } catch (e) { say(e.message + ' — 다시 말해 보세요', 3200); drawLines(); }
     call.busy = false;
@@ -631,13 +632,14 @@
     clearInterval(call.tick);
     const dur = call.start ? (Date.now() - call.start) / 1000 : 0;
     call.id = ''; call.el?.remove(); call.el = null;
-    state.dms.push({ id: newId(), who: 'sys', kind: 'call', callId: id, dur, ts: Date.now() });
-    await persist('dms');
-    refresh();
+    state.calls.push({ id, ts: call.start || Date.now(), dur, lines: call.lines || [] });
+    await persist('calls');
+    if (!q('#mini').hidden) paintMini(); else refresh();
   }
   function showCallLog(id) {
     openLayer('통화 내용', (body) => {
-      const lines = state.dms.filter((d) => d.call === id);
+      const c = state.calls.find((x) => x.id === id);
+      const lines = c ? c.lines : state.dms.filter((d) => d.call === id);
       body.innerHTML = lines.length ? `<div class="dmscroll">${lines.map((d) => `<div class="msg ${d.who === 'user' ? 'me' : 'them'} end"><div class="bb">${rich(d.body)}</div><div class="mt">${clock(d.ts)}</div></div>`).join('')}</div>`
         : '<div class="none">주고받은 말이 없어요</div>';
     });
@@ -645,7 +647,7 @@
 
   // 대화가 쌓이면 기억 메모를 새로 정리
   async function tidyNotes(force) {
-    const n = state.dms.length;
+    const n = talkItems().length;
     if (!force && n - (state.notes.count || 0) < 30) return;
     try {
       const me = state.cfg.me.name || '나';
@@ -718,7 +720,9 @@
         <textarea class="inp tall" id="notes" placeholder="아직 비어 있어요">${h(state.notes.text)}</textarea>
         <div class="row2"><button class="btn soft" id="noteSave">메모장 저장</button><button class="btn soft" id="noteRedo">지금 새로 적기</button></div></section>
       <section><h3>폰</h3><div class="fld"><label>배경화면</label><div class="hint">홈 화면 뒤에 깔리는 사진이에요.</div>
-        <div class="row2"><label class="btn soft">사진 고르기<input type="file" accept="image/*" id="wallIn" hidden></label><button class="btn soft" id="wallReset">기본으로</button></div></div></section>
+        <div class="row2"><label class="btn soft">사진 고르기<input type="file" accept="image/*" id="wallIn" hidden></label><button class="btn soft" id="wallReset">기본으로</button></div></div>
+        <div class="fld"><label>연락처에 저장된 이름</label><div class="hint">전화·메시지에서 보이는 이름이에요. 비워 두면 그 사람 이름.</div><input class="inp" data-p="phone.contact" value="${h(draft.phone?.contact || '')}" placeholder="${h(state.cfg.char.name || '')}"></div>
+        <div class="fld"><label>연락처 사진</label><div class="row2"><label class="btn soft">사진 고르기<input type="file" accept="image/*" id="cPhIn" hidden></label><button class="btn soft" id="cPhReset">비우기</button></div></div></section>
       <section><h3>데이터</h3><div class="hint">모든 대화와 글은 이 기기에만 있어요. 앱 아이콘을 지우거나 폰을 바꾸기 전에 꼭 백업하세요.</div>
         <div class="row2"><button class="btn soft" id="bkOut">백업 파일 저장</button><label class="btn soft">백업 불러오기<input type="file" id="bkIn" accept="application/json,.json" hidden></label></div>
         <button class="btn soft full redtxt" id="wipe">대화·글 모두 지우기</button></section>`;
@@ -757,6 +761,11 @@
       const f = this.files?.[0]; this.value = ''; if (!f) return;
       try { draft.phone = draft.phone || {}; draft.phone.wall = await shrink(f, 1400, 0.82); dirty(true); say('저장을 누르면 바뀌어요'); } catch { say('사진을 열지 못했어요'); }
     };
+    q('#cPhIn').onchange = async function () {
+      const f = this.files?.[0]; this.value = ''; if (!f) return;
+      try { draft.phone = draft.phone || {}; draft.phone.photo = await shrink(f, 320, 0.85); dirty(true); say('저장을 누르면 바뀌어요'); } catch { say('사진을 열지 못했어요'); }
+    };
+    q('#cPhReset').onclick = () => { draft.phone = draft.phone || {}; draft.phone.photo = ''; dirty(true); };
     q('#wallReset').onclick = () => { draft.phone = draft.phone || {}; draft.phone.wall = ''; dirty(true); say('저장을 누르면 기본으로 돌아가요'); };
     q('#bkOut').onclick = backupOut;
     q('#bkIn').onchange = backupIn;
@@ -787,7 +796,7 @@
     say('저장했어요'); drawSettings();
   };
   function backupOut() {
-    const data = JSON.stringify({ app: 'timeline', v: 1, at: Date.now(), cfg: { ...state.cfg, ai: { ...state.cfg.ai, keys: [] } }, dms: state.dms, feed: state.feed, notes: state.notes, memos: state.memos, photos: state.photos, events: state.events });
+    const data = JSON.stringify({ app: 'timeline', v: 1, at: Date.now(), cfg: { ...state.cfg, ai: { ...state.cfg.ai, keys: [] } }, dms: state.dms, feed: state.feed, notes: state.notes, memos: state.memos, photos: state.photos, events: state.events, sms: state.sms, calls: state.calls });
     const a = document.createElement('a');
     a.href = URL.createObjectURL(new Blob([data], { type: 'application/json' }));
     const d = new Date();
@@ -805,8 +814,8 @@
       const keep = state.cfg.ai.keys;
       state.cfg = deepMerge(BLANK(), j.cfg || {}); state.cfg.ai.keys = keep; state.cfg.setup = true;
       state.dms = j.dms || []; state.feed = j.feed || []; state.notes = j.notes || { text: '', count: 0 };
-      state.memos = j.memos || []; state.photos = j.photos || []; state.events = j.events || [];
-      await Promise.all(['cfg', 'dms', 'feed', 'notes', 'memos', 'photos', 'events'].map(persist));
+      state.memos = j.memos || []; state.photos = j.photos || []; state.events = j.events || []; state.sms = j.sms || []; state.calls = j.calls || [];
+      await Promise.all(['cfg', 'dms', 'feed', 'notes', 'memos', 'photos', 'events', 'sms', 'calls'].map(persist));
       say('불러왔어요'); q('#meFace').innerHTML = face('mine', 'sm'); refresh();
     } catch { say('백업 파일이 아니에요', 3000); }
   }
@@ -827,8 +836,8 @@
   };
   const APPS = {
     tl: { name: '타임라인', bg: 'linear-gradient(160deg,#2b3440,#0f1419)', open: () => openApp('tl', 'home') },
-    dm: { name: 'DM', bg: 'linear-gradient(160deg,#5bc0ff,#1d8ff0)', open: () => openApp('tl', 'dm') },
-    call: { name: '전화', bg: 'linear-gradient(160deg,#6be37a,#26b543)', open: () => { openApp('tl', 'dm'); setTimeout(startCall, 150); } },
+    dm: { name: '메시지', bg: 'linear-gradient(160deg,#6be37a,#26b543)', open: () => openMini('msg') },
+    call: { name: '전화', bg: 'linear-gradient(160deg,#6be37a,#26b543)', open: () => openMini('phone') },
     memo: { name: '메모', bg: 'linear-gradient(160deg,#ffe27a,#f5c518)', open: () => openMini('memo') },
     photo: { name: '사진', bg: '#fff', open: () => openMini('photo') },
     cal: { name: '캘린더', bg: '#fff', open: () => openMini('cal') },
@@ -839,7 +848,7 @@
     const a = APPS[k];
     let inner = G[k] || '';
     if (k === 'cal') { const d = new Date(); inner = `<div class="calic"><b>${'일월화수목금토'[d.getDay()]}요일</b><span>${d.getDate()}</span></div>`; }
-    const badge = k === 'dm' ? unreadDM() : 0;
+    const badge = k === 'dm' ? unreadSMS() : k === 'tl' ? unreadDM() : 0;
     return `<button class="appic" data-app="${k}"><span class="ic" style="background:${a.bg}">${inner}${badge ? `<i class="bdg">${badge > 99 ? '99+' : badge}</i>` : ''}</span><span class="nm">${h(a.name)}</span></button>`;
   }
   function unreadDM() {
@@ -858,10 +867,9 @@
     const paintClock = () => { const n = new Date(); q('#hsTime').textContent = `${n.getHours()}:${String(n.getMinutes()).padStart(2, '0')}`; q('#hsDate').textContent = `${n.getMonth() + 1}월 ${n.getDate()}일 ${'일월화수목금토'[n.getDay()]}요일`; };
     paintClock(); clearInterval(homeTick); homeTick = setInterval(paintClock, 15000);
     // 위젯: 그 사람의 마지막 DM + 다가오는 일정
-    const acc = state.cfg.dmWith === 'official' ? 'official' : 'secret', p = who(acc);
-    const last = [...state.dms].reverse().find((d) => d.who === 'char' && !d.call);
+    const last = [...state.sms].reverse().find((d) => d.who === 'char');
     const next = upcoming(30)[0];
-    q('#hsWidget').innerHTML = `<button class="wg" id="wgDM">${face(acc, 'sm')}<div class="wgt"><b>${h(p.display)}</b><span>${last ? h(last.body).slice(0, 60) : '아직 DM이 없어요'}</span></div>${last ? `<em>${since(last.ts)}</em>` : ''}</button>` +
+    q('#hsWidget').innerHTML = `<button class="wg" id="wgDM">${contactFace('sm')}<div class="wgt"><b>${h(contactName())}</b><span>${last ? (last.body ? h(last.body).slice(0, 60) : '사진') : '아직 메시지가 없어요'}</span></div>${last ? `<em>${since(last.ts)}</em>` : ''}</button>` +
       (next ? `<button class="wg ev" id="wgEv"><div class="wgt"><b>${next.date === ymd(new Date()) ? '오늘' : dday(next.date)}</b><span>${h(next.title)}</span></div></button>` : '');
     q('#wgDM').onclick = () => APPS.dm.open();
     if (q('#wgEv')) q('#wgEv').onclick = () => openMini('cal');
@@ -883,19 +891,133 @@
   // 작은 앱 공통 틀
   let mini = '';
   function openMini(id) {
+    if (mini !== id) q('#miniFoot').innerHTML = '';
     mini = id;
     q('#phone').hidden = true; q('#app').hidden = true;
     q('#mini').hidden = false;
     paintMini();
   }
   function paintMini() {
-    const title = { memo: '메모', photo: '사진', cal: '캘린더' }[mini];
+    const title = { memo: '메모', photo: '사진', cal: '캘린더', msg: '', phone: '전화' }[mini];
     q('#miniTitle').textContent = title;
-    const body = q('#miniBody'), act = q('#miniAct');
+    const body = q('#miniBody'), act = q('#miniAct'), foot = q('#miniFoot');
     act.innerHTML = ''; act.onclick = null;
+    if (mini !== 'msg') foot.innerHTML = '';
+    q('#mini').classList.toggle('imsg', mini === 'msg');
+    if (mini === 'msg') msgView(body, act, foot);
+    if (mini === 'phone') phoneView(body, act);
     if (mini === 'memo') memoList(body, act);
     if (mini === 'photo') photoGrid(body, act);
     if (mini === 'cal') calView(body, act);
+  }
+
+  // 연락처 (전화 · 메시지에서 보이는 그 사람)
+  const contactName = () => state.cfg.phone?.contact || state.cfg.char.name || '그 사람';
+  function contactFace(size = '') {
+    const ph = state.cfg.phone?.photo || who(state.cfg.dmWith === 'official' ? 'official' : 'secret').avatar;
+    return ph ? `<span class="face ${size}" style="background-image:url(${ph})"></span>` : `<span class="face ${size} f-contact">${h(contactName().slice(0, 1))}</span>`;
+  }
+
+  // 메시지 (문자)
+  let smsBusy = false, smsAgain = false, smsTimer = null, smsFail = false;
+  function unreadSMS() {
+    let seen = 0; try { seen = Number(localStorage.getItem('tl-smsseen')) || 0; } catch {}
+    return state.sms.filter((m) => m.who === 'char' && m.ts > seen).length;
+  }
+  function markSMSSeen() { try { localStorage.setItem('tl-smsseen', String(Date.now())); } catch {} }
+  function msgView(body, act, foot) {
+    q('#miniTitle').innerHTML = `<span class="mhead">${contactFace('sm')}<span>${h(contactName())} ›</span></span>`;
+    act.innerHTML = ICO_CALL; act.onclick = () => startCall();
+    markSMSSeen();
+    let html = '';
+    if (!state.sms.length) html += `<div class="none">${h(contactName())}에게 첫 문자를 보내 보세요</div>`;
+    const lastMine = [...state.sms].reverse().find((m) => m.who === 'user');
+    const answered = lastMine && state.sms.some((m) => m.who === 'char' && m.ts > lastMine.ts);
+    state.sms.forEach((m, i) => {
+      const prev = state.sms[i - 1], next = state.sms[i + 1];
+      if (!prev || m.ts - prev.ts > 3600000) html += `<div class="imday">${new Date(m.ts).toDateString() === new Date().toDateString() ? '오늘' : `${new Date(m.ts).getMonth() + 1}월 ${new Date(m.ts).getDate()}일`} ${clock(m.ts)}</div>`;
+      const end = !next || next.who !== m.who || next.ts - m.ts > 60000;
+      html += `<div class="im ${m.who === 'user' ? 'me' : 'them'} ${end ? 'end' : ''} ${prev && prev.who !== m.who ? 'sp' : ''}" data-s="${m.id}">` +
+        (m.image ? `<img class="imimg" src="${m.image}" alt="사진">` : '') + (m.body ? `<div class="ib3">${rich(m.body)}</div>` : '') + '</div>';
+      if (m === lastMine) html += `<div class="imread">${smsFail && !smsBusy ? '<button class="again" id="smsAgain">전송됨 · 답장 실패 ↻</button>' : answered ? '읽음' : '전송됨'}</div>`;
+    });
+    if (smsBusy) html += '<div class="im them end sp dots4"><div class="ib3"><i></i><i></i><i></i></div></div>';
+    body.innerHTML = `<div class="imlist">${html}</div>`;
+    body.scrollTop = body.scrollHeight;
+    qa('.im[data-s]', body).forEach((el) => qa('.ib3, .imimg', el).forEach((b) => holdable(b, () => smsMenu(el.dataset.s))));
+    qa('.imimg', body).forEach((im) => (im.onclick = () => openLayer('사진', (b) => (b.innerHTML = `<div class="photo"><img src="${im.src}" alt=""></div>`))));
+    const ag = q('#smsAgain', body); if (ag) ag.onclick = () => { smsFail = false; smsReply(); };
+    if (!q('#smsForm', foot)) {
+      foot.innerHTML = `<form class="imbar" id="smsForm" autocomplete="off"><label class="imcam" aria-label="사진"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg><input type="file" accept="image/*" id="smsPic" hidden></label>
+        <div class="imfield"><textarea id="smsIn" rows="1" placeholder="메시지"></textarea><button class="imsend" aria-label="보내기"><svg viewBox="0 0 24 24"><path d="M12 19V6m-6 6 6-6 6 6" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg></button></div></form>`;
+      const t = q('#smsIn', foot);
+      t.oninput = () => grow(t);
+      t.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing && !touchy()) { e.preventDefault(); q('#smsForm', foot).requestSubmit(); } });
+      q('#smsForm', foot).onsubmit = (e) => { e.preventDefault(); const v = t.value.trim(); if (!v) return; t.value = ''; grow(t); t.focus(); sendSMS(v); };
+      q('#smsPic', foot).onchange = async function () { const f = this.files?.[0]; this.value = ''; if (!f) return; try { sendSMS('', await shrink(f, 900, 0.82)); } catch { say('사진을 열지 못했어요'); } };
+    }
+  }
+  function smsMenu(id) {
+    const m = state.sms.find((x) => x.id === id); if (!m) return;
+    choose([
+      { label: '복사', run: () => copyText(m.body || '') },
+      { label: '삭제', red: true, run: async () => { if (await confirmBox('이 메시지를 지울까요?', '삭제', true)) { state.sms = state.sms.filter((x) => x.id !== id); await persist('sms'); paintMini(); } } },
+    ]);
+  }
+  async function sendSMS(text, image) {
+    state.sms.push({ id: newId(), who: 'user', body: text || '', image: image || '', ts: Date.now() });
+    smsFail = false;
+    await persist('sms'); if (mini === 'msg') paintMini();
+    clearTimeout(smsTimer); smsTimer = setTimeout(smsReply, 1500);
+  }
+  async function smsReply() {
+    smsTimer = null;
+    if (smsBusy) { smsAgain = true; return; }
+    smsBusy = true; smsAgain = false; if (mini === 'msg' && !q('#mini').hidden) paintMini();
+    try {
+      const me = state.cfg.me.name || '나', max = Math.min(8, Math.max(1, state.cfg.ai.maxMsgs | 0 || 3));
+      const turns = [];
+      for (const m of state.sms.slice(-40)) {
+        const role = m.who === 'user' ? 'user' : 'model', parts = [];
+        if (m.image && m.ts > Date.now() - 6 * 3600000) parts.push({ inlineData: { mimeType: 'image/jpeg', data: m.image.split(',')[1] } });
+        else if (m.image) parts.push({ text: '(사진)' });
+        if (m.body) parts.push({ text: m.body });
+        if (!parts.length) continue;
+        const pr = turns[turns.length - 1];
+        if (pr && pr.role === role) pr.parts.push(...parts); else turns.push({ role, parts });
+      }
+      if (!turns.length || turns[0].role !== 'user') turns.unshift({ role: 'user', parts: [{ text: '(대화 시작)' }] });
+      if (turns[turns.length - 1].role !== 'user') throw Object.assign(new Error(''), { quiet: true });
+      const sys = sheetOf() + `\n\n# 지금 할 일\n${me}와 휴대폰 문자(메시지 앱)를 주고받는 중이야. 진짜 문자처럼 답해.\n- 메시지 1~${max}개로 나눠 보내. 각각 짧게.\n- 지문·괄호 속 행동 묘사 없이 보낼 말만.\n\n# 최근 SNS DM·통화 (같은 사람과 다른 곳에서 나눈 대화, 참고)\n${dmTranscript(12, '문자')}`;
+      const r = await gen({ system: sys, turns, schema: { type: 'OBJECT', properties: { messages: { type: 'ARRAY', items: { type: 'STRING' } } }, required: ['messages'] } });
+      const out = (r.messages || []).map((x) => String(x).trim()).filter(Boolean).slice(0, max);
+      if (!out.length) throw new Error('답이 비어 있어요');
+      for (let i = 0; i < out.length; i++) {
+        if (i) await wait(Math.min(1600, 350 + out[i].length * 25));
+        state.sms.push({ id: newId(), who: 'char', body: out[i], ts: Date.now() });
+        await persist('sms');
+        if (mini === 'msg' && !q('#mini').hidden) paintMini();
+      }
+      tidyNotes();
+    } catch (e) { if (!e.quiet) { smsFail = true; say(e.message, 3500); } }
+    smsBusy = false;
+    if (mini === 'msg' && !q('#mini').hidden) paintMini();
+    else if (!q('#phone').hidden) goHome();
+    if (smsAgain) smsReply();
+  }
+
+  // 전화
+  function phoneView(body, act) {
+    act.innerHTML = '';
+    const list = state.calls.slice().sort((a, b) => b.ts - a.ts);
+    body.innerHTML = `<div class="pcard">${contactFace('xl2')}<div class="pcn">${h(contactName())}</div>
+        <div class="pacts"><button id="pCall"><span>${ICO_CALL}</span>통화</button><button id="pMsg"><span><svg viewBox="0 0 24 24"><path d="M4 6.5A2.5 2.5 0 0 1 6.5 4h11A2.5 2.5 0 0 1 20 6.5v8a2.5 2.5 0 0 1-2.5 2.5H10l-4 3.5V17h0a2.5 2.5 0 0 1-2-2.5Z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg></span>메시지</button></div></div>
+      <div class="ptitle">최근 기록</div>` +
+      (list.length ? list.map((c) => `<button class="prow" data-c="${c.id}"><span class="pic">${ICO_CALL}</span><div><b>${h(contactName())}</b><span class="hd">발신 · ${callLen(c.dur)}</span></div><span class="hd">${since(c.ts)}</span></button>`).join('')
+        : '<div class="none sm">아직 통화 기록이 없어요</div>');
+    q('#pCall', body).onclick = () => startCall();
+    q('#pMsg', body).onclick = () => openMini('msg');
+    qa('.prow', body).forEach((r) => (r.onclick = () => showCallLog(r.dataset.c)));
   }
 
   // 메모
@@ -937,7 +1059,7 @@
 
   // 사진
   function allPhotos() {
-    const fromDM = state.dms.filter((d) => d.image).map((d) => ({ id: 'dm-' + d.id, src: d.image, ts: d.ts, from: 'dm' }));
+    const fromDM = [...state.dms.filter((d) => d.image).map((d) => ({ id: 'dm-' + d.id, src: d.image, ts: d.ts, from: 'dm' })), ...state.sms.filter((m) => m.image).map((m) => ({ id: 'sms-' + m.id, src: m.image, ts: m.ts, from: 'sms' }))];
     return [...state.photos.map((p) => ({ ...p, from: 'mine' })), ...fromDM].sort((a, b) => b.ts - a.ts);
   }
   function photoGrid(body, act) {
@@ -956,8 +1078,8 @@
     const p = allPhotos().find((x) => x.id === id); if (!p) return;
     openLayer('', (body, foot) => {
       body.innerHTML = `<div class="photo"><img src="${p.src}" alt=""></div>`;
-      foot.innerHTML = `<div class="foot1 row2"><button class="btn soft" id="phSend">DM으로 보내기</button>${p.from === 'mine' ? '<button class="btn soft redtxt" id="phDel">삭제</button>' : ''}</div>`;
-      q('#phSend', foot).onclick = () => { layers.length = 0; q('#layer').hidden = true; openApp('tl', 'dm'); sendDM(p.src); };
+      foot.innerHTML = `<div class="foot1 row2"><button class="btn soft" id="phSend">메시지로 보내기</button>${p.from === 'mine' ? '<button class="btn soft redtxt" id="phDel">삭제</button>' : ''}</div>`;
+      q('#phSend', foot).onclick = () => { layers.length = 0; q('#layer').hidden = true; q('#layer').classList.remove('onmini'); openMini('msg'); sendSMS('', p.src); };
       if (q('#phDel', foot)) q('#phDel', foot).onclick = async () => { if (await confirmBox('이 사진을 지울까요?', '삭제', true)) { state.photos = state.photos.filter((x) => x.id !== id); await persist('photos'); closeLayer(); paintMini(); } };
     });
     q('#layer').classList.add('onmini');
