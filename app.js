@@ -162,7 +162,7 @@
     return (j.models || []).filter((m) => (m.supportedGenerationMethods || []).includes('generateContent'))
       .map((m) => m.name.replace(/^models\//, '')).filter((n) => /gemini/i.test(n) && !/(image|tts|audio|embedding|live|robotics|computer)/i.test(n));
   }
-  async function gen({ system, turns, schema, temp }) {
+  async function gen({ system, turns, schema, temp, open }) {
     const ks = keys();
     if (!ks.length) throw new Error('설정에서 Gemini 키를 넣어 주세요');
     const models = [state.cfg.ai.model, state.cfg.ai.backup].filter(Boolean);
@@ -171,7 +171,7 @@
       systemInstruction: { parts: [{ text: system }] },
       contents: turns,
       generationConfig: { temperature: temp ?? Number(state.cfg.ai.creativity ?? 1), ...(schema ? { responseMimeType: 'application/json', responseSchema: schema } : {}) },
-      safetySettings: ['HARASSMENT', 'HATE_SPEECH', 'SEXUALLY_EXPLICIT', 'DANGEROUS_CONTENT'].map((c) => ({ category: 'HARM_CATEGORY_' + c, threshold: 'BLOCK_ONLY_HIGH' })),
+      safetySettings: ['HARASSMENT', 'HATE_SPEECH', 'SEXUALLY_EXPLICIT', 'DANGEROUS_CONTENT'].map((c) => ({ category: 'HARM_CATEGORY_' + c, threshold: open && c === 'SEXUALLY_EXPLICIT' ? 'BLOCK_NONE' : 'BLOCK_ONLY_HIGH' })),
     };
     let last = '';
     for (const model of models) {
@@ -857,7 +857,7 @@
   APPS.shop = { name: '쇼핑', bg: 'linear-gradient(160deg,#ffb259,#ff7a1a)', open: () => openMini('shop') };
   APPS.loc = { name: '위치', bg: 'linear-gradient(160deg,#ff8fb8,#ff4f8b)', open: () => openMini('loc') };
   APPS.web = { name: '브라우저', bg: '#fff', open: () => openMini('web') };
-  APPS.vid = { name: '같이보기', bg: '#fff', open: () => openMini('vid') };
+  APPS.vid = { name: '유튭', bg: '#fff', open: () => openMini('vid') };
   APPS.gos = { name: '썰판', bg: 'linear-gradient(160deg,#ff5a5a,#e8263c)', open: () => openMini('gos') };
   const HOME_GRID = ['memo', 'photo', 'cal', 'shop', 'loc', 'web', 'vid', 'gos'], DOCK = ['call', 'dm', 'tl', 'set'];
   function iconHTML(k) {
@@ -1401,7 +1401,7 @@
   const views = (v) => { const n = v.views || (hashN(v.id + 'v', 900) + 3) * (hashN(v.id, 3) ? 1000 : 10); return n >= 10000 ? `${Math.round(n / 1000) / 10}만회` : n >= 1000 ? `${Math.round(n / 100) / 10}천회` : `${n}회`; };
   const chFace = (name) => `<span class="yt-ch" style="background:${FAVC[hashN(name || '?', FAVC.length)]}">${h((name || '나').slice(0, 1))}</span>`;
   let vidTab = 'home';
-  const YT_LOGO = '<span class="yt-logo"><i><svg viewBox="0 0 24 24"><path d="M9 7.5v9l7.5-4.5Z" fill="#fff"/></svg></i>같이보기</span>';
+  const YT_LOGO = '<span class="yt-logo"><i><svg viewBox="0 0 24 24"><path d="M9 7.5v9l7.5-4.5Z" fill="#fff"/></svg></i>UTube</span>';
   function vidCard(v) {
     return `<button class="yt-card" data-v="${v.id}"><span class="yt-th" style="background:linear-gradient(135deg,${v.col || VCOL[0]})"><em>${h(v.emoji)}</em>${v.dur ? `<span class="vdur">${h(v.dur)}</span>` : ''}<span class="vprog"><i style="width:${v.progress}%"></i></span></span>
       <span class="yt-meta">${v.who === 'user' ? face('mine', 'yt') : chFace(v.channel)}<span class="yt-tx"><b>${h(v.title)}</b><span>${v.channel ? h(v.channel) + ' · ' : ''}조회수 ${views(v)} · ${since(v.ts)} 전</span><span class="vwho ${v.who}">${v.who === 'user' ? '내가 봄' : h(contactName()) + ' 시청'}</span></span><span class="yt-dots">⋮</span></span></button>`;
@@ -1461,32 +1461,49 @@
   const GOS_TAB = [['all', '전체'], ['two', '두 사람'], ['adult', '성인'], ['other', '그 밖의 얘기']];
   const adultOK = () => { try { return localStorage.getItem('tl-adult') === '1'; } catch { return false; } };
   const kn = (n) => n >= 10000 ? `${Math.round(n / 1000) / 10}만` : n >= 1000 ? `${Math.round(n / 100) / 10}천` : String(n);
-  async function refreshGos() {
+  const GOS_SCHEMA = { type: 'OBJECT', properties: { posts: { type: 'ARRAY', items: { type: 'OBJECT', properties: {
+          board: { type: 'STRING', enum: ['two', 'adult', 'other'] }, tag: { type: 'STRING' }, title: { type: 'STRING' }, body: { type: 'STRING' }, nick: { type: 'STRING' },
+          views: { type: 'INTEGER' }, likes: { type: 'INTEGER' },
+          comments: { type: 'ARRAY', items: { type: 'OBJECT', properties: { nick: { type: 'STRING' }, text: { type: 'STRING' }, likes: { type: 'INTEGER' } }, required: ['text'] } },
+        }, required: ['board', 'title', 'body'] } } }, required: ['posts'] };
+  async function refreshGos(onlyAdult) {
     if (gosBusy) return;
     gosBusy = true; if (mini === 'gos') paintMini();
     try {
       const me = state.cfg.me.name || '나', cn = state.cfg.char.name || '그 사람';
       const past = state.gossip.slice(-12).map((g) => `- ${g.title}`).join('\n') || '(없음)';
-      const wantAdult = Math.random() < 0.4, wantOther = Math.random() < 0.3;
+      const wantAdult = onlyAdult || Math.random() < 0.4, wantOther = Math.random() < 0.3;
+      const ctx = `[최근 ${cn}와 ${me}의 대화]\n${dmTranscript(16)}\n\n[최근 네 공계·비계 글]\n${feedDigest()}\n\n[이미 올라온 게시판 글 제목]\n${past}\n\n`;
+      const posts = [];
+      if (!onlyAdult) {
       const r = await gen({
         system: sheetOf(),
         temp: 1.1,
         turns: [{ role: 'user', parts: [{ text: `[최근 ${cn}와 ${me}의 대화]\n${dmTranscript(16)}\n\n[최근 네 공계·비계 글]\n${feedDigest()}\n\n[이미 올라온 게시판 글 제목]\n${past}\n\n` +
           `이번엔 네가 아니라, 위 세계관 속 사람들이 쓰는 **익명 가십 게시판**의 새 글을 만들어 줘. 글쓴이는 ${cn}를 지켜보는 대중·팬·안티·업계 사람·목격자 등이다.\n` +
           `- board "two": ${cn}와 ${me}에 대한 가감 없는 이야기. 열애 추측, 목격담, 둘의 SNS·공계 글 해석, 과거 행적·공적인 기록(경력, 기사, 공식 발표 등 세계관 속 사실), 응원·질투·비판 반응을 골고루. 확실하지 않은 건 추측답게. 3~4개.\n` +
-          (wantAdult ? `- board "adult": 성인인증 탭 글 1개. 둘의 관계에 대한 수위 있는 추측·썰(암시와 분위기 위주, 노골적 묘사 없이). 등장인물은 모두 성인.\n` : '') +
           (wantOther ? `- board "other": 둘이 아닌, 이 세계관에 어울리는 다른 인물·사건에 대한 가십 1개.\n` : '') +
           `- 진짜 커뮤니티 말투로(음슴체, ㅋㅋ, 초성, 줄임말). 제목은 어그로 있게. tag 는 목격/추측/기사/정보/질문/반응/썰 중 하나.\n- 각 글에 댓글 3~6개(공감·반박·드립·추가 제보가 섞이게), 댓글 likes 는 0~900.\n- views 300~90000, likes 0~3000.` }] }],
-        schema: { type: 'OBJECT', properties: { posts: { type: 'ARRAY', items: { type: 'OBJECT', properties: {
-          board: { type: 'STRING', enum: ['two', 'adult', 'other'] }, tag: { type: 'STRING' }, title: { type: 'STRING' }, body: { type: 'STRING' }, nick: { type: 'STRING' },
-          views: { type: 'INTEGER' }, likes: { type: 'INTEGER' },
-          comments: { type: 'ARRAY', items: { type: 'OBJECT', properties: { nick: { type: 'STRING' }, text: { type: 'STRING' }, likes: { type: 'INTEGER' } }, required: ['text'] } },
-        }, required: ['board', 'title', 'body'] } } }, required: ['posts'] },
+        schema: GOS_SCHEMA,
       });
-      const now = Date.now(), list = (r.posts || []).slice(0, 6);
+      posts.push(...(r.posts || []).slice(0, 6));
+      }
+      if (wantAdult) {
+        try {
+          const r2 = await gen({
+            system: sheetOf(), temp: 1.1, open: true,
+            turns: [{ role: 'user', parts: [{ text: ctx + `이번엔 네가 아니라, 위 세계관 속 사람들이 쓰는 익명 가십 게시판의 **성인인증(19금) 게시판** 새 글을 1~2개 만들어 줘. board 는 모두 "adult".\n` +
+              `- 성인 게시판답게 ${cn}와 ${me}의 성적인 관계에 대한 썰·추측·망상글을 수위 높게, 성적인 장면과 묘사를 돌려 말하지 말고 직접적이고 노골적으로 써도 된다.\n- 등장인물은 모두 성인이고, 서로 원해서 하는 합의된 관계로만 쓴다.\n` +
+              `- 진짜 커뮤니티 말투로(음슴체, ㅋㅋ, 초성). 제목은 어그로 있게. tag 는 썰/추측/망상/목격 중 하나.\n- 각 글에 댓글 3~6개, 댓글 likes 는 0~900. views 300~90000, likes 0~3000.` }] }],
+            schema: GOS_SCHEMA,
+          });
+          posts.push(...(r2.posts || []).slice(0, 2).map((p) => ({ ...p, board: 'adult' })));
+        } catch (e) { if (onlyAdult) throw e; }
+      }
+      const now = Date.now(), list = posts;
       list.forEach((p, i) => state.gossip.push({
         id: newId(), board: ['two', 'adult', 'other'].includes(p.board) ? p.board : 'two', tag: String(p.tag || '').slice(0, 4),
-        title: String(p.title).slice(0, 80), body: String(p.body).slice(0, 2000), nick: String(p.nick || 'ㅇㅇ').slice(0, 14),
+        title: String(p.title).slice(0, 80), body: String(p.body).slice(0, 4000), nick: String(p.nick || 'ㅇㅇ').slice(0, 14),
         views: Math.max(30, p.views | 0 || 1000), likes: Math.max(0, p.likes | 0), mine: null,
         comments: (p.comments || []).slice(0, 8).map((c, j) => ({ id: newId() + j, nick: String(c.nick || 'ㅇㅇ').slice(0, 14), text: String(c.text).slice(0, 300), likes: Math.max(0, c.likes | 0), ts: now - (list.length - i) * 4e5 + j * 9e4 })),
         ts: now - (list.length - 1 - i) * (6 + Math.random() * 25) * 60000,
@@ -1521,7 +1538,7 @@
       }).join('') || (gosBusy ? '' : '<div class="none">아직 글이 없어요. ↻를 눌러 보세요.</div>');
     }
     body.innerHTML = html;
-    q('#pnRe', body).onclick = refreshGos;
+    q('#pnRe', body).onclick = () => refreshGos(gosTab === 'adult' && adultOK());
     qa('[data-g]', body).forEach((b) => (b.onclick = () => { gosTab = b.dataset.g; paintMini(); q('#miniBody').scrollTop = 0; }));
     const au = q('#pnAuth', body); if (au) au.onclick = async () => { if (await adultGate()) paintMini(); };
     qa('[data-p]', body).forEach((b) => {
