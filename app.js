@@ -36,14 +36,17 @@
     dmWith: 'secret',
     tone: { official: '', secret: '' },
     ai: { keys: [''], model: '', backup: '', creativity: 1, maxMsgs: 3 },
+    phone: { wall: '' },
   });
-  const state = { cfg: BLANK(), dms: [], feed: [], notes: { text: '', count: 0 } };
+  const state = { cfg: BLANK(), dms: [], feed: [], notes: { text: '', count: 0 }, memos: [], photos: [], events: [] };
   async function loadState() {
     const [cfg, dms, feed, notes] = await Promise.all(['cfg', 'dms', 'feed', 'notes'].map(kvGet));
     state.cfg = deepMerge(BLANK(), cfg || {});
     state.dms = dms || [];
     state.feed = feed || [];
     state.notes = notes || { text: '', count: 0 };
+    const [memos, photos, events] = await Promise.all(['memos', 'photos', 'events'].map(kvGet));
+    state.memos = memos || []; state.photos = photos || []; state.events = events || [];
   }
   const persist = (part) => kvSet(part, state[part]);
   function deepMerge(base, add) {
@@ -121,7 +124,7 @@
     top.paint(body, foot);
     body.scrollTop = y;
   }
-  function closeLayer() { layers.pop(); paintLayer(true); if (!layers.length) refresh(); }
+  function closeLayer() { layers.pop(); paintLayer(true); if (!layers.length) { q('#layer').classList.remove('onmini'); if (!q('#mini').hidden) paintMini(); else refresh(); } }
   q('#layerBack').onclick = closeLayer;
 
   // ───────────────────────────────── 계정 표시
@@ -211,6 +214,8 @@
     if (state.notes.text) parts.push(`# 메모장 (${me}에 대해 적어 둔 것)\n${state.notes.text}`);
     if (c.voice || c.extra || c.persona) parts.push(`# 꼭 지킬 것\n- 위 설정에 적힌 말버릇, 호칭, 섞어 쓰는 외국어 표현 같은 특징을 DM·글·댓글 어디서든 살려서 써. 설정에서 '자주' 쓴다고 한 건 실제로 자주 써.\n- 지금까지의 대화 말투가 설정과 다르면 설정을 따른다.` + (c.extra ? `\n- ${me}의 부탁은 반드시 지킨다.` : ''));
     const now = new Date();
+    const soon = upcoming(14);
+    if (soon.length) parts.push(`# ${me}의 캘린더 (다가오는 일정, 알고 있어도 자연스러운 것만 언급)\n` + soon.map((e) => `- ${e.date}${e.date === ymd(new Date()) ? ' (오늘)' : ''}: ${e.title}`).join('\n'));
     parts.push(`# 지금\n${dayName(now.getTime())} ${clock(now.getTime())}`);
     return parts.join('\n\n');
   }
@@ -229,7 +234,7 @@
     tab = t;
     for (const x of ['home', 'dm', 'set']) q('#t-' + x).hidden = x !== t;
     qa('.navbar button').forEach((b) => b.classList.toggle('on', b.dataset.t === t));
-    if (t === 'dm') q('#dmBadge').hidden = true;
+    if (t === 'dm') { q('#dmBadge').hidden = true; markDMSeen(); }
     refresh(true);
   }
   qa('.navbar button').forEach((b) => (b.onclick = () => goTab(b.dataset.t)));
@@ -521,7 +526,7 @@
         if (i) { await wait(Math.min(1600, 350 + out[i].length * 25)); }
         state.dms.push({ id: newId(), who: 'char', body: out[i], ts: Date.now() });
         await persist('dms');
-        if (tab === 'dm' && !layers.length) drawDM(true); else q('#dmBadge').hidden = false;
+        if (tab === 'dm' && !layers.length && !q('#app').hidden) { drawDM(true); markDMSeen(); } else q('#dmBadge').hidden = false;
       }
       tidyNotes();
     } catch (e) { lastFail = true; say(e.message, 3500); }
@@ -712,6 +717,8 @@
       <section><h3>그 사람의 메모장</h3><div class="hint">DM이 30개 쌓일 때마다 그 사람이 나에 대해 알게 된 걸 적어 둬요. 직접 고쳐도 돼요.</div>
         <textarea class="inp tall" id="notes" placeholder="아직 비어 있어요">${h(state.notes.text)}</textarea>
         <div class="row2"><button class="btn soft" id="noteSave">메모장 저장</button><button class="btn soft" id="noteRedo">지금 새로 적기</button></div></section>
+      <section><h3>폰</h3><div class="fld"><label>배경화면</label><div class="hint">홈 화면 뒤에 깔리는 사진이에요.</div>
+        <div class="row2"><label class="btn soft">사진 고르기<input type="file" accept="image/*" id="wallIn" hidden></label><button class="btn soft" id="wallReset">기본으로</button></div></div></section>
       <section><h3>데이터</h3><div class="hint">모든 대화와 글은 이 기기에만 있어요. 앱 아이콘을 지우거나 폰을 바꾸기 전에 꼭 백업하세요.</div>
         <div class="row2"><button class="btn soft" id="bkOut">백업 파일 저장</button><label class="btn soft">백업 불러오기<input type="file" id="bkIn" accept="application/json,.json" hidden></label></div>
         <button class="btn soft full redtxt" id="wipe">대화·글 모두 지우기</button></section>`;
@@ -746,6 +753,11 @@
     };
     q('#noteSave').onclick = async () => { state.notes = { ...state.notes, text: q('#notes').value, at: Date.now() }; await persist('notes'); say('메모를 저장했어요'); };
     q('#noteRedo').onclick = async () => { say('정리하는 중…', 8000); await tidyNotes(true); say('다시 정리했어요'); };
+    q('#wallIn').onchange = async function () {
+      const f = this.files?.[0]; this.value = ''; if (!f) return;
+      try { draft.phone = draft.phone || {}; draft.phone.wall = await shrink(f, 1400, 0.82); dirty(true); say('저장을 누르면 바뀌어요'); } catch { say('사진을 열지 못했어요'); }
+    };
+    q('#wallReset').onclick = () => { draft.phone = draft.phone || {}; draft.phone.wall = ''; dirty(true); say('저장을 누르면 기본으로 돌아가요'); };
     q('#bkOut').onclick = backupOut;
     q('#bkIn').onchange = backupIn;
     q('#wipe').onclick = async () => {
@@ -775,7 +787,7 @@
     say('저장했어요'); drawSettings();
   };
   function backupOut() {
-    const data = JSON.stringify({ app: 'timeline', v: 1, at: Date.now(), cfg: { ...state.cfg, ai: { ...state.cfg.ai, keys: [] } }, dms: state.dms, feed: state.feed, notes: state.notes });
+    const data = JSON.stringify({ app: 'timeline', v: 1, at: Date.now(), cfg: { ...state.cfg, ai: { ...state.cfg.ai, keys: [] } }, dms: state.dms, feed: state.feed, notes: state.notes, memos: state.memos, photos: state.photos, events: state.events });
     const a = document.createElement('a');
     a.href = URL.createObjectURL(new Blob([data], { type: 'application/json' }));
     const d = new Date();
@@ -793,9 +805,199 @@
       const keep = state.cfg.ai.keys;
       state.cfg = deepMerge(BLANK(), j.cfg || {}); state.cfg.ai.keys = keep; state.cfg.setup = true;
       state.dms = j.dms || []; state.feed = j.feed || []; state.notes = j.notes || { text: '', count: 0 };
-      await Promise.all(['cfg', 'dms', 'feed', 'notes'].map(persist));
+      state.memos = j.memos || []; state.photos = j.photos || []; state.events = j.events || [];
+      await Promise.all(['cfg', 'dms', 'feed', 'notes', 'memos', 'photos', 'events'].map(persist));
       say('불러왔어요'); q('#meFace').innerHTML = face('mine', 'sm'); refresh();
     } catch { say('백업 파일이 아니에요', 3000); }
+  }
+
+  // ───────────────────────────────── 폰 (홈 화면 · 메모 · 사진 · 캘린더)
+  const ymd = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  function upcoming(days) {
+    const from = ymd(new Date()), to = ymd(new Date(Date.now() + days * 86400000));
+    return state.events.filter((e) => e.date >= from && e.date <= to).sort((a, b) => (a.date < b.date ? -1 : 1));
+  }
+  const G = {   // 앱 아이콘 그림 (직접 그린 단순한 모양)
+    tl: '<svg viewBox="0 0 48 48"><text x="24" y="33" text-anchor="middle" font-size="28" font-weight="800" fill="#fff" font-family="Arial, sans-serif">@</text></svg>',
+    dm: '<svg viewBox="0 0 48 48"><path d="M10 14a5 5 0 0 1 5-5h18a5 5 0 0 1 5 5v13a5 5 0 0 1-5 5H21l-7 6v-6.3A5 5 0 0 1 10 27Z" fill="#fff"/></svg>',
+    call: '<svg viewBox="0 0 48 48"><path fill="#fff" d="M15.2 9h4.6l2.6 7.2-3.6 2.3a19.6 19.6 0 0 0 10.7 10.7l2.3-3.6 7.2 2.6v4.6a3.6 3.6 0 0 1-3.9 3.6A28 28 0 0 1 11.6 12.9 3.6 3.6 0 0 1 15.2 9Z"/></svg>',
+    memo: '<svg viewBox="0 0 48 48"><rect x="11" y="9" width="26" height="30" rx="4" fill="#fff"/><path d="M16 18h16M16 24h16M16 30h10" stroke="#e8b923" stroke-width="2.6" stroke-linecap="round"/></svg>',
+    photo: '<svg viewBox="0 0 48 48"><circle cx="24" cy="15" r="6" fill="#ffcf4a"/><circle cx="33" cy="24" r="6" fill="#7ad36b"/><circle cx="24" cy="33" r="6" fill="#4aa8ff"/><circle cx="15" cy="24" r="6" fill="#ff6f8f"/><circle cx="24" cy="24" r="3" fill="#fff"/></svg>',
+    set: '<svg viewBox="0 0 48 48"><circle cx="24" cy="24" r="6" fill="none" stroke="#fff" stroke-width="3"/><path fill="none" stroke="#fff" stroke-width="3" stroke-linejoin="round" d="m37 26.5.2-2.5-.2-2.5 3.4-2.7-3.4-5.8-4 1.7a12 12 0 0 0-4.4-2.6l-.6-4.1h-6.8l-.6 4.1a12 12 0 0 0-4.4 2.6l-4-1.7-3.4 5.8 3.4 2.7-.2 2.5.2 2.5-3.4 2.7 3.4 5.8 4-1.7a12 12 0 0 0 4.4 2.6l.6 4.1h6.8l.6-4.1a12 12 0 0 0 4.4-2.6l4 1.7 3.4-5.8z"/></svg>',
+  };
+  const APPS = {
+    tl: { name: '타임라인', bg: 'linear-gradient(160deg,#2b3440,#0f1419)', open: () => openApp('tl', 'home') },
+    dm: { name: 'DM', bg: 'linear-gradient(160deg,#5bc0ff,#1d8ff0)', open: () => openApp('tl', 'dm') },
+    call: { name: '전화', bg: 'linear-gradient(160deg,#6be37a,#26b543)', open: () => { openApp('tl', 'dm'); setTimeout(startCall, 150); } },
+    memo: { name: '메모', bg: 'linear-gradient(160deg,#ffe27a,#f5c518)', open: () => openMini('memo') },
+    photo: { name: '사진', bg: '#fff', open: () => openMini('photo') },
+    cal: { name: '캘린더', bg: '#fff', open: () => openMini('cal') },
+    set: { name: '설정', bg: 'linear-gradient(160deg,#a5adb8,#6b7480)', open: () => openApp('tl', 'set') },
+  };
+  const HOME_GRID = ['memo', 'photo', 'cal'], DOCK = ['call', 'dm', 'tl', 'set'];
+  function iconHTML(k) {
+    const a = APPS[k];
+    let inner = G[k] || '';
+    if (k === 'cal') { const d = new Date(); inner = `<div class="calic"><b>${'일월화수목금토'[d.getDay()]}요일</b><span>${d.getDate()}</span></div>`; }
+    const badge = k === 'dm' ? unreadDM() : 0;
+    return `<button class="appic" data-app="${k}"><span class="ic" style="background:${a.bg}">${inner}${badge ? `<i class="bdg">${badge > 99 ? '99+' : badge}</i>` : ''}</span><span class="nm">${h(a.name)}</span></button>`;
+  }
+  function unreadDM() {
+    let seen = 0; try { seen = Number(localStorage.getItem('tl-dmseen')) || 0; } catch {}
+    return state.dms.filter((d) => d.who === 'char' && !d.call && d.ts > seen).length;
+  }
+  function markDMSeen() { try { localStorage.setItem('tl-dmseen', String(Date.now())); } catch {} }
+  let homeTick = null;
+  function goHome() {
+    q('#app').hidden = true; q('#mini').hidden = true; q('#hello').hidden = true;
+    layers.length = 0; q('#layer').hidden = true;
+    const ph = q('#phone'); ph.hidden = false;
+    const wall = state.cfg.phone?.wall;
+    q('#wall').style.backgroundImage = wall ? `url(${wall})` : '';
+    q('#wall').classList.toggle('custom', !!wall);
+    const paintClock = () => { const n = new Date(); q('#hsTime').textContent = `${n.getHours()}:${String(n.getMinutes()).padStart(2, '0')}`; q('#hsDate').textContent = `${n.getMonth() + 1}월 ${n.getDate()}일 ${'일월화수목금토'[n.getDay()]}요일`; };
+    paintClock(); clearInterval(homeTick); homeTick = setInterval(paintClock, 15000);
+    // 위젯: 그 사람의 마지막 DM + 다가오는 일정
+    const acc = state.cfg.dmWith === 'official' ? 'official' : 'secret', p = who(acc);
+    const last = [...state.dms].reverse().find((d) => d.who === 'char' && !d.call);
+    const next = upcoming(30)[0];
+    q('#hsWidget').innerHTML = `<button class="wg" id="wgDM">${face(acc, 'sm')}<div class="wgt"><b>${h(p.display)}</b><span>${last ? h(last.body).slice(0, 60) : '아직 DM이 없어요'}</span></div>${last ? `<em>${since(last.ts)}</em>` : ''}</button>` +
+      (next ? `<button class="wg ev" id="wgEv"><div class="wgt"><b>${next.date === ymd(new Date()) ? '오늘' : dday(next.date)}</b><span>${h(next.title)}</span></div></button>` : '');
+    q('#wgDM').onclick = () => APPS.dm.open();
+    if (q('#wgEv')) q('#wgEv').onclick = () => openMini('cal');
+    q('#hsGrid').innerHTML = HOME_GRID.map(iconHTML).join('');
+    q('#hsDock').innerHTML = DOCK.map(iconHTML).join('');
+    qa('#phone .appic').forEach((b) => (b.onclick = () => { b.classList.add('tap'); setTimeout(() => APPS[b.dataset.app].open(), 90); }));
+  }
+  function dday(date) {
+    const t = new Date(ymd(new Date())).getTime(), d = new Date(date).getTime(), n = Math.round((d - t) / 86400000);
+    return n === 0 ? '오늘' : n > 0 ? `D-${n}` : `D+${-n}`;
+  }
+  function openApp(id, tabName) {
+    q('#phone').hidden = true; q('#mini').hidden = true;
+    q('#app').hidden = false;
+    goTab(tabName || 'home');
+  }
+  qa('.tohome').forEach((b) => (b.onclick = () => { if (call.id) return say('통화 중이에요'); goHome(); }));
+
+  // 작은 앱 공통 틀
+  let mini = '';
+  function openMini(id) {
+    mini = id;
+    q('#phone').hidden = true; q('#app').hidden = true;
+    q('#mini').hidden = false;
+    paintMini();
+  }
+  function paintMini() {
+    const title = { memo: '메모', photo: '사진', cal: '캘린더' }[mini];
+    q('#miniTitle').textContent = title;
+    const body = q('#miniBody'), act = q('#miniAct');
+    act.innerHTML = ''; act.onclick = null;
+    if (mini === 'memo') memoList(body, act);
+    if (mini === 'photo') photoGrid(body, act);
+    if (mini === 'cal') calView(body, act);
+  }
+
+  // 메모
+  function memoList(body, act) {
+    act.innerHTML = '<svg viewBox="0 0 24 24"><path d="M4 20h4L19 9l-4-4L4 16zM14 6l4 4" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"/></svg>';
+    act.onclick = () => memoEdit(null);
+    const list = state.memos.slice().sort((a, b) => b.ts - a.ts);
+    body.innerHTML = list.length ? `<div class="mlist">${list.map((m) => { const [t, ...rest] = (m.body || '').split('\n'); return `<button class="mrow" data-m="${m.id}"><b>${h(t || '새 메모')}</b><span>${since(m.ts)} · ${h(rest.join(' ').slice(0, 40)) || '추가 내용 없음'}</span></button>`; }).join('')}</div>`
+      : '<div class="none">메모가 없어요.<br>오른쪽 위 연필로 새 메모를 써 보세요.</div>';
+    qa('.mrow', body).forEach((r) => { r.onclick = () => memoEdit(r.dataset.m); holdable(r, () => memoMenu(r.dataset.m)); });
+  }
+  function memoMenu(id) {
+    const m = state.memos.find((x) => x.id === id); if (!m) return;
+    choose([
+      { label: '복사', run: () => copyText(m.body) },
+      { label: '메모 삭제', red: true, run: async () => { if (await confirmBox('이 메모를 지울까요?', '삭제', true)) { state.memos = state.memos.filter((x) => x.id !== id); await persist('memos'); paintMini(); } } },
+    ]);
+  }
+  function memoEdit(id) {
+    let m = id ? state.memos.find((x) => x.id === id) : null;
+    openLayer('메모', (body) => {
+      body.innerHTML = `<textarea class="memoed" id="memoTa" placeholder="제목은 첫 줄에">${h(m?.body || '')}</textarea>`;
+      const t = q('#memoTa', body);
+      t.focus();
+      let timer = null;
+      t.oninput = () => {
+        clearTimeout(timer);
+        timer = setTimeout(async () => {
+          const v = t.value;
+          if (!m && !v.trim()) return;
+          if (!m) { m = { id: newId(), body: v, ts: Date.now() }; state.memos.push(m); } else { m.body = v; m.ts = Date.now(); }
+          if (!v.trim()) state.memos = state.memos.filter((x) => x !== m);
+          await persist('memos');
+        }, 400);
+      };
+    });
+    q('#layer').classList.add('onmini');
+  }
+
+  // 사진
+  function allPhotos() {
+    const fromDM = state.dms.filter((d) => d.image).map((d) => ({ id: 'dm-' + d.id, src: d.image, ts: d.ts, from: 'dm' }));
+    return [...state.photos.map((p) => ({ ...p, from: 'mine' })), ...fromDM].sort((a, b) => b.ts - a.ts);
+  }
+  function photoGrid(body, act) {
+    act.innerHTML = '<label class="ib2"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg><input type="file" accept="image/*" id="phAdd" hidden multiple></label>';
+    q('#phAdd', act).onchange = async function () {
+      const fs = [...(this.files || [])]; this.value = '';
+      for (const f of fs) { try { state.photos.push({ id: newId(), src: await shrink(f, 1200, 0.82), ts: Date.now() }); } catch {} }
+      await persist('photos'); paintMini();
+    };
+    const list = allPhotos();
+    body.innerHTML = list.length ? `<div class="pgrid">${list.map((p) => `<button class="pcell" data-p="${p.id}" style="background-image:url(${p.src})"></button>`).join('')}</div><div class="pcount">사진 ${list.length}장</div>`
+      : '<div class="none">사진이 없어요.<br>오른쪽 위 ＋로 추가하거나, DM에서 주고받은 사진이 여기 모여요.</div>';
+    qa('.pcell', body).forEach((c) => (c.onclick = () => photoView(c.dataset.p)));
+  }
+  function photoView(id) {
+    const p = allPhotos().find((x) => x.id === id); if (!p) return;
+    openLayer('', (body, foot) => {
+      body.innerHTML = `<div class="photo"><img src="${p.src}" alt=""></div>`;
+      foot.innerHTML = `<div class="foot1 row2"><button class="btn soft" id="phSend">DM으로 보내기</button>${p.from === 'mine' ? '<button class="btn soft redtxt" id="phDel">삭제</button>' : ''}</div>`;
+      q('#phSend', foot).onclick = () => { layers.length = 0; q('#layer').hidden = true; openApp('tl', 'dm'); sendDM(p.src); };
+      if (q('#phDel', foot)) q('#phDel', foot).onclick = async () => { if (await confirmBox('이 사진을 지울까요?', '삭제', true)) { state.photos = state.photos.filter((x) => x.id !== id); await persist('photos'); closeLayer(); paintMini(); } };
+    });
+    q('#layer').classList.add('onmini');
+  }
+
+  // 캘린더
+  let calMonth = new Date(), calPick = ymd(new Date());
+  function calView(body, act) {
+    act.innerHTML = '<svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg>';
+    act.onclick = () => addEvent(calPick);
+    const y = calMonth.getFullYear(), m = calMonth.getMonth(), first = new Date(y, m, 1), days = new Date(y, m + 1, 0).getDate(), today = ymd(new Date());
+    let cells = '';
+    for (let i = 0; i < first.getDay(); i++) cells += '<span></span>';
+    for (let d = 1; d <= days; d++) {
+      const key = ymd(new Date(y, m, d)), has = state.events.some((e) => e.date === key);
+      cells += `<button class="cd ${key === today ? 'today' : ''} ${key === calPick ? 'pick' : ''}" data-d="${key}">${d}${has ? '<i></i>' : ''}</button>`;
+    }
+    const evs = state.events.filter((e) => e.date === calPick);
+    body.innerHTML = `<div class="calhead"><button class="ib2" id="cPrev">‹</button><b>${y}년 ${m + 1}월</b><button class="ib2" id="cNext">›</button></div>
+      <div class="calgrid wk">${'일월화수목금토'.split('').map((w) => `<span>${w}</span>`).join('')}</div><div class="calgrid">${cells}</div>
+      <div class="calday"><b>${Number(calPick.slice(5, 7))}월 ${Number(calPick.slice(8))}일</b>${calPick !== today ? `<span class="hd"> · ${dday(calPick)}</span>` : ''}</div>
+      ${evs.length ? evs.map((e) => `<button class="evrow" data-e="${e.id}"><i></i>${h(e.title)}</button>`).join('') : '<div class="none sm">일정이 없어요. 오른쪽 위 ＋로 추가해요.</div>'}
+      <p class="hint calnote">다가오는 2주 일정은 그 사람도 알고 있어서, 대화에서 자연스럽게 챙겨 줄 수 있어요.</p>`;
+    q('#cPrev', body).onclick = () => { calMonth = new Date(y, m - 1, 1); paintMini(); };
+    q('#cNext', body).onclick = () => { calMonth = new Date(y, m + 1, 1); paintMini(); };
+    qa('.cd', body).forEach((c) => (c.onclick = () => { calPick = c.dataset.d; paintMini(); }));
+    qa('.evrow', body).forEach((r) => (r.onclick = () => eventMenu(r.dataset.e)));
+  }
+  async function addEvent(date) {
+    const v = await textBox(`${Number(date.slice(5, 7))}월 ${Number(date.slice(8))}일 일정`, '');
+    if (!v || !v.trim()) return;
+    state.events.push({ id: newId(), date, title: v.trim().slice(0, 80) });
+    await persist('events'); paintMini();
+  }
+  function eventMenu(id) {
+    const e = state.events.find((x) => x.id === id); if (!e) return;
+    choose([
+      { label: '고치기', run: async () => { const v = await textBox('일정 고치기', e.title); if (v && v.trim()) { e.title = v.trim(); await persist('events'); paintMini(); } } },
+      { label: '일정 삭제', red: true, run: async () => { state.events = state.events.filter((x) => x.id !== id); await persist('events'); paintMini(); } },
+    ]);
   }
 
   // ───────────────────────────────── 처음 시작
@@ -818,10 +1020,10 @@
         state.cfg.ai.keys = [k]; state.cfg.ai.model = pickDefault(modelCache);
         state.cfg.char.name = c; state.cfg.me.name = m; state.cfg.setup = true;
         await persist('cfg');
-        q('#hello').hidden = true; q('#app').hidden = false;
+        q('#hello').hidden = true;
         q('#meFace').innerHTML = face('mine', 'sm');
         say('준비됐어요! 설정에서 그 사람에 대해 알려 주세요', 3500);
-        goTab('set');
+        openApp('tl', 'set');
       } catch (e) { this.disabled = false; say(e.message, 3500); }
     };
   }
@@ -845,8 +1047,7 @@
     try { await navigator.storage?.persist?.(); } catch {}
     await loadState();
     if (!state.cfg.setup) return welcome();
-    q('#app').hidden = false;
     q('#meFace').innerHTML = face('mine', 'sm');
-    goTab('home');
+    goHome();
   })();
 })();

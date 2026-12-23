@@ -7,17 +7,31 @@
 <meta name="theme-color" content="#000000" media="(prefers-color-scheme: dark)">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
-<meta name="apple-mobile-web-app-title" content="타임라인">
+<meta name="apple-mobile-web-app-title" content="내 폰">
 <meta name="robots" content="noindex">
-<title>타임라인</title>
+<title>내 폰</title>
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="icon-180.png">
 <link rel="icon" href="icon-192.png">
-<link rel="stylesheet" href="style.css?v=1797855585">
+<link rel="stylesheet" href="style.css?v=1797991122">
 </head>
 <body>
 <div id="hello" hidden></div>
+<div id="phone" class="phone" hidden>
+  <div id="wall" class="wall"></div>
+  <div class="hs-clock"><div id="hsDate" class="hs-date"></div><div id="hsTime" class="hs-time"></div></div>
+  <div id="hsWidget" class="hs-widget"></div>
+  <div id="hsGrid" class="hs-grid"></div>
+  <div class="hs-dots"><i></i></div>
+  <div id="hsDock" class="hs-dock"></div>
+</div>
+<div id="mini" class="mini" hidden>
+  <div class="backstrip"><button class="tohome">‹ 홈</button></div>
+  <header class="bar"><span class="sp36"></span><b class="title" id="miniTitle"></b><button class="ib" id="miniAct"></button></header>
+  <div id="miniBody" class="scroll"></div>
+</div>
 <div id="app" hidden>
+  <div class="backstrip"><button class="tohome">‹ 홈</button></div>
   <section id="t-home" class="pane">
     <header class="bar"><button id="meFace" class="fbtn" aria-label="내 프로필"></button><b class="title">홈</b><span class="sp36"></span></header>
     <nav id="tabsTop" class="toptabs"><button data-v="all" class="on">전체</button><button data-v="official">공계</button><button data-v="secret">비계</button><button data-v="mine">내 글</button></nav>
@@ -43,14 +57,14 @@
     <button data-t="dm" aria-label="메시지"><svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2.5" fill="none" stroke="currentColor" stroke-width="1.9"/><path d="m3.8 6.5 8.2 6 8.2-6" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"/></svg><i id="dmBadge" class="badge" hidden></i></button>
     <button data-t="set" aria-label="설정"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3.2" fill="none" stroke="currentColor" stroke-width="1.8"/><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" d="m19.4 13.5.1-1.5-.1-1.5 2-1.6-2-3.4-2.4 1a7 7 0 0 0-2.6-1.5L14 2.5h-4l-.4 2.5A7 7 0 0 0 7 6.5l-2.4-1-2 3.4 2 1.6-.1 1.5.1 1.5-2 1.6 2 3.4 2.4-1a7 7 0 0 0 2.6 1.5l.4 2.5h4l.4-2.5a7 7 0 0 0 2.6-1.5l2.4 1 2-3.4z"/></svg></button>
   </nav>
-  <div id="layer" class="layer" hidden>
+</div>
+<div id="layer" class="layer" hidden>
     <header class="bar"><button id="layerBack" class="ib" aria-label="뒤로"><svg viewBox="0 0 24 24"><path d="M19 12H5m6-6-6 6 6 6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></button><b class="title" id="layerTitle"></b><span class="sp36"></span></header>
     <div id="layerBody" class="scroll"></div>
     <div id="layerFoot"></div>
-  </div>
 </div>
 <div id="modal" class="modal" hidden><div id="modalBox" class="mbox"></div></div>
 <div id="toast" class="toast" hidden></div>
-<script src="app.js?v=1797855585"></script>
+<script src="app.js?v=1797991122"></script>
 </body>
 </html>

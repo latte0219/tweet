@@ -1,6 +1,6 @@
 {
-  "name": "타임라인",
-  "short_name": "타임라인",
+  "name": "내 폰",
+  "short_name": "내 폰",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
